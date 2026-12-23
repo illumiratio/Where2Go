@@ -43,6 +43,22 @@
         ]
       },
       "stationMergeM": 950,
+      "blockedBridges": [
+        "闵浦二桥",
+        "奉浦大桥",
+        "闵浦大桥",
+        "徐浦大桥",
+        "卢浦大桥",
+        "南浦大桥",
+        "杨浦大桥"
+      ],
+      "blockedBridgeZones": [
+        {
+          "name": "卢浦大桥",
+          "bbox": [31.186, 121.471, 31.196, 121.482],
+          "highways": ["trunk", "trunk_link"]
+        }
+      ],
       "keepZhanSuffix": [
         "火车站",
         "上海南站",

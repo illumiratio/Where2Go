@@ -10,11 +10,11 @@
         31.23
       ],
       "zoom": 12,
-      "nodes": 332952,
-      "edges": 855667,
+      "nodes": 332408,
+      "edges": 853741,
       "stations": 424,
       "patterns": 54,
-      "graphMB": 11.7
+      "graphMB": 11.67
     },
     {
       "id": "wuhan",
@@ -25,11 +25,11 @@
         30.593
       ],
       "zoom": 11,
-      "nodes": 237664,
-      "edges": 591942,
+      "nodes": 235901,
+      "edges": 586880,
       "stations": 298,
       "patterns": 26,
-      "graphMB": 8.18
+      "graphMB": 8.11
     },
     {
       "id": "beijing",
@@ -40,11 +40,11 @@
         39.909
       ],
       "zoom": 11,
-      "nodes": 569958,
-      "edges": 1454497,
+      "nodes": 568364,
+      "edges": 1449397,
       "stations": 405,
       "patterns": 56,
-      "graphMB": 19.93
+      "graphMB": 19.86
     },
     {
       "id": "wuxi",
@@ -55,11 +55,11 @@
         31.575
       ],
       "zoom": 12,
-      "nodes": 101669,
-      "edges": 262328,
+      "nodes": 101418,
+      "edges": 261508,
       "stations": 94,
       "patterns": 10,
-      "graphMB": 3.58
+      "graphMB": 3.57
     },
     {
       "id": "changsha",
@@ -70,11 +70,11 @@
         28.194
       ],
       "zoom": 12,
-      "nodes": 133057,
-      "edges": 339652,
+      "nodes": 131991,
+      "edges": 336681,
       "stations": 148,
       "patterns": 14,
-      "graphMB": 4.65
+      "graphMB": 4.61
     },
     {
       "id": "hangzhou",
@@ -85,11 +85,11 @@
         30.259
       ],
       "zoom": 12,
-      "nodes": 275359,
-      "edges": 699405,
+      "nodes": 273715,
+      "edges": 694295,
       "stations": 268,
       "patterns": 32,
-      "graphMB": 9.6
+      "graphMB": 9.53
     },
     {
       "id": "suzhou",
@@ -100,11 +100,11 @@
         31.309
       ],
       "zoom": 12,
-      "nodes": 268485,
-      "edges": 688956,
+      "nodes": 267941,
+      "edges": 686863,
       "stations": 235,
       "patterns": 24,
-      "graphMB": 9.42
+      "graphMB": 9.4
     },
     {
       "id": "nanjing",
@@ -115,11 +115,11 @@
         32.042
       ],
       "zoom": 12,
-      "nodes": 145182,
-      "edges": 364658,
+      "nodes": 144739,
+      "edges": 363120,
       "stations": 262,
       "patterns": 30,
-      "graphMB": 5.02
+      "graphMB": 5.0
     },
     {
       "id": "guangzhou",
@@ -130,11 +130,11 @@
         23.129
       ],
       "zoom": 12,
-      "nodes": 538841,
-      "edges": 1400142,
+      "nodes": 537497,
+      "edges": 1395480,
       "stations": 317,
       "patterns": 75,
-      "graphMB": 19.07
+      "graphMB": 19.01
     },
     {
       "id": "shenzhen",
@@ -145,11 +145,11 @@
         22.543
       ],
       "zoom": 12,
-      "nodes": 275332,
-      "edges": 720521,
+      "nodes": 274675,
+      "edges": 718355,
       "stations": 351,
       "patterns": 37,
-      "graphMB": 9.79
+      "graphMB": 9.76
     }
   ]
 }

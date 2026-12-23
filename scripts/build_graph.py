@@ -146,10 +146,34 @@ class DSU:
             self.p[b] = a
 
 
+def is_blocked_bridge(t, nds, nodes, blocked_bridges, blocked_zones):
+    if blocked_bridges:
+        names = " ".join(t.get(k, "") for k in ("name", "bridge:name", "alt_name", "old_name", "loc_name", "short_name"))
+        if names:
+            for b in blocked_bridges:
+                if b in names:
+                    return True
+    if blocked_zones and t.get("bridge") in ("yes", "viaduct"):
+        hw = t.get("highway")
+        for z in blocked_zones:
+            hws = z.get("highways")
+            if hws and hw not in hws:
+                continue
+            lat0, lon0, lat1, lon1 = z["bbox"]
+            for nid in nds:
+                nd = nodes.get(nid)
+                if nd and lat0 <= nd["lat"] <= lat1 and lon0 <= nd["lon"] <= lon1:
+                    return True
+    return False
+
+
 # ---------------------------------------------------------------- 路网
 def way_modes(t):
     hw = t.get("highway")
     if hw not in WALK_HIGHWAYS or t.get("area") == "yes":
+        return None
+    # 全局规则：所有城市机动车道隧道（不含 building_passage 骑楼/楼底通道与人行/非机动地道）一律禁止步行和骑行
+    if hw not in FOOT_CLASS and t.get("tunnel") in ("yes", "flooded", "culvert"):
         return None
     foot, bic, acc = t.get("foot"), t.get("bicycle"), t.get("access")
     excluded = t.get("motorroad") == "yes"
@@ -222,16 +246,30 @@ def build_roads(city, raw_dir, out_dir, project):
 
     use = defaultdict(int)
     good_ways = []
+    blocked_bridges = city.get("blockedBridges") or []
+    blocked_zones = city.get("blockedBridgeZones") or []
+    skipped_tunnels = 0
+    skipped_bridges = 0
     for w in ways.values():
-        m = way_modes(w.get("tags", {}))
-        if m is None:
+        wt = w.get("tags", {})
+        hw = wt.get("highway")
+        if hw in WALK_HIGHWAYS and hw not in FOOT_CLASS and wt.get("tunnel") in ("yes", "flooded", "culvert"):
+            skipped_tunnels += 1
             continue
         nds = [n for n in w["nodes"] if n in nodes]
         if len(nds) < 2:
             continue
+        if (blocked_bridges or blocked_zones) and hw in WALK_HIGHWAYS and is_blocked_bridge(wt, nds, nodes, blocked_bridges, blocked_zones):
+            skipped_bridges += 1
+            continue
+        m = way_modes(wt)
+        if m is None:
+            continue
         good_ways.append((w, m, nds))
         for i, n in enumerate(nds):
             use[n] += 2 if i in (0, len(nds) - 1) else 1
+    if skipped_tunnels or skipped_bridges:
+        print(f"  blocked vehicular tunnels={skipped_tunnels}, special bridges={skipped_bridges}")
 
     def ntags(n):
         return nodes[n].get("tags", {})
