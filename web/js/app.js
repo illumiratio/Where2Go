@@ -61,8 +61,11 @@
   let originMarker = null;
   let probeMarker = null;
 
+  const WGS_BASEMAPS = new Set([
+    "osm_std", "esri_gray", "esri_imagery", "opentopo", "cyclosm",
+  ]);
   function isWgsBasemap() {
-    return state.basemap === "tdt_vec" || state.basemap === "carto_light";
+    return WGS_BASEMAPS.has(state.basemap);
   }
   function gcjToMapLatLng(lonGcj, latGcj) {
     if (isWgsBasemap()) {
@@ -84,36 +87,36 @@
     state.basemap = name;
     if (tileLayer) map.removeLayer(tileLayer);
     document.getElementById("map").classList.toggle("amap-gray", name === "amap_gray");
-    document.getElementById("tdt-key-row").classList.toggle("hidden", name !== "tdt_vec");
 
     if (name === "amap_vec" || name === "amap_gray") {
       tileLayer = L.tileLayer(
         "https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}",
         { subdomains: "1234", maxZoom: 18, attribution: "© 高德地图" }
       );
-    } else if (name === "tdt_vec") {
-      const tk = localStorage.getItem("w2g_tdt_tk") || "";
-      document.getElementById("tdt-key-input").value = tk;
-      if (!tk) {
-        toast("请填入天地图 tk Key 后点击“应用”，暂回退 Carto 底图", 4000);
-        tileLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-          subdomains: "abcd", maxZoom: 19, attribution: "© OSM © CARTO",
-        });
-      } else {
-        tileLayer = L.layerGroup([
-          L.tileLayer(
-            `https://t{s}.tianditu.gov.cn/vec_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=vec&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=${encodeURIComponent(tk)}`,
-            { subdomains: "01234567", maxZoom: 18, attribution: "© 天地图" }
-          ),
-          L.tileLayer(
-            `https://t{s}.tianditu.gov.cn/cva_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=cva&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=${encodeURIComponent(tk)}`,
-            { subdomains: "01234567", maxZoom: 18 }
-          ),
-        ]);
-      }
+    } else if (name === "esri_imagery") {
+      tileLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 19, attribution: "Tiles © Esri",
+      });
+    } else if (name === "esri_gray") {
+      tileLayer = L.layerGroup([
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 16, attribution: "Tiles © Esri",
+        }),
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 16,
+        }),
+      ]);
+    } else if (name === "opentopo") {
+      tileLayer = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+        subdomains: "abc", maxZoom: 17, attribution: "© OpenStreetMap © SRTM © OpenTopoMap",
+      });
+    } else if (name === "cyclosm") {
+      tileLayer = L.tileLayer("https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png", {
+        subdomains: "abc", maxZoom: 20, attribution: "© OpenStreetMap © CyclOSM",
+      });
     } else {
-      tileLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-        subdomains: "abcd", maxZoom: 19, attribution: "© OpenStreetMap © CARTO",
+      tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: "© OpenStreetMap contributors",
       });
     }
     tileLayer.addTo(map);
@@ -157,7 +160,7 @@
   }
 
   // ------------------------------------------------------------ Worker 通信
-  const worker = new Worker("./js/worker.js?v=20261223n");
+  const worker = new Worker("./js/worker.js?v=20261224b");
   let reqSeq = 0;
   const pending = new Map();
 
@@ -788,11 +791,6 @@
   };
 
   document.getElementById("basemap-select").onchange = (ev) => setBasemap(ev.target.value);
-  document.getElementById("tdt-key-save").onclick = () => {
-    const tk = document.getElementById("tdt-key-input").value.trim();
-    localStorage.setItem("w2g_tdt_tk", tk);
-    setBasemap("tdt_vec");
-  };
 
   document.getElementById("btn-export").onclick = () => {
     if (!state.lastResult || !state.lastResult.layers.length) {

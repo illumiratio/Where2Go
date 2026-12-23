@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Where2Go · 多城市等时圈</title>
   <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-  <link rel="stylesheet" href="./css/style.css?v=20261223n" />
+  <link rel="stylesheet" href="./css/style.css?v=20261224b" />
 </head>
 <body>
   <div id="map"></div>
@@ -118,7 +118,7 @@
       </section>
 
       <!-- 精细参数 -->
-      <details class="card param-details" open>
+      <details class="card param-details">
         <summary class="card-title clickable">
           <span>算法参数校准</span>
           <button id="btn-reset-params" type="button" class="link-btn">恢复默认</button>
@@ -259,7 +259,7 @@
             </select>
           </div>
           <label id="row-use-mask" class="inline-check hidden">
-            <input id="chk-use-mask" type="checkbox" checked />
+            <input id="chk-use-mask" type="checkbox" />
             <span>启用水域/飞行区掩膜 (防外溢)</span>
           </label>
           <label id="row-show-mask" class="inline-check hidden">
@@ -281,14 +281,12 @@
           <select id="basemap-select" class="select compact">
             <option value="amap_vec" selected>高德标准 (GCJ-02)</option>
             <option value="amap_gray">高德简洁浅色 (GCJ-02)</option>
-            <option value="tdt_vec">天地图矢量 (WGS84, 需tk)</option>
-            <option value="carto_light">Carto 浅色/OSM (WGS84)</option>
+            <option value="osm_std">OpenStreetMap 标准 (WGS84)</option>
+            <option value="esri_gray">Esri 极简灰底 (WGS84)</option>
+            <option value="esri_imagery">Esri 卫星影像 (WGS84)</option>
+            <option value="opentopo">OpenTopoMap 地形 (WGS84)</option>
+            <option value="cyclosm">CyclOSM 骑行 (WGS84)</option>
           </select>
-        </div>
-        <div id="tdt-key-row" class="form-row hidden">
-          <label>天地图 tk</label>
-          <input id="tdt-key-input" type="text" class="text-input" placeholder="填入天地图 Key" />
-          <button id="tdt-key-save" class="btn-small">应用</button>
         </div>
         <div class="form-row mt">
           <select id="export-coord" class="select compact">
@@ -347,8 +345,8 @@
   </div>
 
   <script src="./vendor/leaflet/leaflet.js"></script>
-  <script src="./js/coords.js?v=20261223n"></script>
-  <script src="./js/metro_config.js?v=20261223n"></script>
-  <script src="./js/app.js?v=20261223n"></script>
+  <script src="./js/coords.js?v=20261224b"></script>
+  <script src="./js/metro_config.js?v=20261224b"></script>
+  <script src="./js/app.js?v=20261224b"></script>
 </body>
 </html>

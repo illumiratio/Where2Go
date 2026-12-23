@@ -1,5 +1,5 @@
 /* Web Worker: 按城市按需加载路网与轨交配置，并在后台线程执行多模式等时圈计算 */
-importScripts("./coords.js?v=20261223n", "./metro_config.js?v=20261223n", "./marching_squares.js?v=20261223n", "./engine.js?v=20261223n");
+importScripts("./coords.js?v=20261224b", "./metro_config.js?v=20261224b", "./marching_squares.js?v=20261224b", "./engine.js?v=20261224b");
 
 let engine = null;
 let currentCityId = null;

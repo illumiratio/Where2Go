@@ -150,7 +150,7 @@ Where2Go/
 - **骑行取车与停车等待**：首程骑行或地铁出站转骑行均加取车/找车等待（默认 90s / 1.5 分），骑行到地铁口加停车时间（20s）。
 - **频率型轨道交通 + 站间用时查表**：按「早晚高峰 / 平峰 / 双休节假日」发车间隔估算期望等车时间（`间隔 × 0.5`），自动合并同线共线干段频率；Y 型支线支持同线换乘并独立可调 `sameLineTransferSec`（默认 `60s`）。
 - **合并末程搜索优化**：`smart` 混搭模式将 4 种地铁组合的末程路网搜索合并为 2 次（出站步行 / 出站骑行），结果完全精确且显著降低计算耗时。
-- **坐标系与底图**：支持高德（GCJ-02）、天地图矢量（WGS84，需自备免费 `tk`）、Carto/OSM（WGS84），切换底图或导出 GeoJSON 时自动转换坐标并完整保留孔洞。
+- **坐标系与底图**：全部底图免 Key 即用，支持高德（GCJ-02）与 5 种 WGS84 开放底图（OpenStreetMap 标准、Esri 极简灰底 / 卫星影像、OpenTopoMap、CyclOSM），切换底图或导出 GeoJSON 时自动实时互转坐标并完整保留孔洞。
 
 ---
 
@@ -168,7 +168,7 @@ Where2Go/
   - 武汉（武汉地铁官方路径接口 `advh5.whrtmpay.com/lmap/route`）
   - 南京（[南京地铁官网运营时刻表](https://www.njmetro.com.cn/njdtweb/home/go-operate-center.do?tag=yxskb)）
   - 深圳 / 杭州 / 无锡（[地铁通 MetroMan](https://www.metroman.cn/) 首末班时刻表）
-- **底图瓦片**：高德地图（GCJ-02）、天地图（WGS84，需自备 `tk` Key）、[CARTO](https://carto.com/basemaps/) / OpenStreetMap（WGS84）。
+- **底图瓦片**（全部免 Key）：高德地图（GCJ-02）、OpenStreetMap 标准、[Esri](https://www.esri.com/)（World Imagery / Light Gray Canvas）、[OpenTopoMap](https://opentopomap.org/) 与 [CyclOSM](https://www.cyclosm.org/)（均为 WGS84）。
 
 ### 开源库与工具
 - **[Leaflet](https://leafletjs.com/) v1.9.4**（BSD-2-Clause）：前端交互式地图渲染与矢量图层。
