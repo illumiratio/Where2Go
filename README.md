@@ -29,11 +29,9 @@ git clone https://github.com/illumiratio/Where2Go.git
 cd Where2Go
 ```
 
-需要 **Python 3**（仅使用标准库，运行网页本身无需安装任何第三方包）。
-
 ### 2. 获取二进制数据包（二选一）
 
-- **自动下载（推荐）**：启动脚本检测到缺少 `graph.bin` 时会自动调用下载脚本；也可以手动运行：
+- **自动下载（推荐，需要 Python 3，无需安装第三方包）**：启动脚本检测到缺少 `graph.bin` 时会自动调用下载脚本；也可以手动运行：
   ```bash
   # macOS / Linux
   python3 scripts/download_data.py
@@ -59,7 +57,7 @@ cd Where2Go
   ```bash
   python3 -m http.server 8000 --directory web   # Windows 可用 python
   ```
-  打开 `http://127.0.0.1:8000`，也支持直接指定城市，例如 `http://127.0.0.1:8000/?city=wuhan`。
+  没有 Python 也可以用任意静态服务器（如 VS Code Live Server、`npx serve web`）托管 `web/` 目录。打开 `http://127.0.0.1:8000`，也支持直接指定城市，例如 `http://127.0.0.1:8000/?city=wuhan`。
 
 ---
 
@@ -142,26 +140,6 @@ Where2Go/
 | 长沙 (`changsha`) | 133,057 | 4.4 MB | 257 KB (3.5%) | 334/338 (98.8%) | 995 |
 
 > **跨城边界与数据说明**：所有城市的邻市地铁（如杭州剔除绍兴、苏州剔除无锡/南通/上海、广州剔除佛山/东莞、深圳剔除港铁/东莞）均已通过 `includeNetworks` 隔离；深圳南缘靠近香港已开启 `forceGcj02` 避免坐标跳变。
-
----
-
-## 更新数据与发布 Release（维护者）
-
-```bash
-# 1. 重建指定城市的路网 / 掩膜 / 地标 / 站间表
-python scripts/build_graph.py --city <id>
-python scripts/build_mask.py --city <id> --pbf data/raw/pbf/<province>-latest.osm.pbf --cell 60 --waterways --default-width 15
-python scripts/build_places.py --city <id>
-python scripts/build_metro_tables.py --city <id>
-
-# 2. 打包全部 *.bin 为 dist/where2go-data.tar.gz
-python scripts/package_release_data.py
-
-# 3. 上传到 GitHub Release（GitHub Pages 会自动读取 latest release）
-gh release create data-v1 dist/where2go-data.tar.gz --title "City Binary Data v1" --notes "10 cities graph.bin + mask.bin"
-```
-
-> **提示**：推送更新了 `.github/workflows/pages.yml` 的提交之前，请**先上传好包含 `where2go-data.tar.gz` 的 Release**，以免 Pages 构建时找不到数据包。
 
 ---
 
