@@ -1,5 +1,5 @@
 /* Where2Go 核心计算引擎 (兼容浏览器 Web Worker 与 Node.js)
- * 支持：步行、骑行 (含共享单车取车/停车时间)、红绿灯加权等待、频率型地铁 (含发车间隔/进出站/换乘/干线合并频率)、
+ * 支持：步行、骑行 (含取车/停车等待时间)、红绿灯加权等待、频率型地铁 (含发车间隔/进出站/换乘/干线合并频率)、
  *       多模式最优混搭、栅格化等值线提取与单点路径时间拆解。
  */
 (function (root) {
@@ -141,14 +141,28 @@
     return best >= 0 ? { node: best, dist: Math.sqrt(bestD2) } : null;
   }
 
-  function signalWaitSec(flag, isBike, params) {
+  // 均匀随机到达期望等待: E = prob * R² / (2 * (R + G))
+  function expectedSignalWait(redSec, greenSec, prob = 1.0) {
+    const r = Math.max(0, Number(redSec) || 0);
+    const g = Math.max(0, Number(greenSec) || 0);
+    if (r <= 0 || r + g <= 0 || prob <= 0) return 0;
+    return prob * ((r * r) / (2 * (r + g)));
+  }
+
+  function computeSignalWaits(params) {
+    return [
+      0,
+      expectedSignalWait(params.sigJRedSec, params.sigJGreenSec, 1.0),
+      expectedSignalWait(params.sigIRedSec, params.sigIGreenSec, params.sigIProb !== undefined ? params.sigIProb : 0.65),
+      expectedSignalWait(params.sigMRedSec, params.sigMGreenSec, 1.0),
+    ];
+  }
+
+  function signalWaitSec(flag, isBike, waits) {
     const sig = (flag >> 4) & 3;
     if (sig === 0) return 0;
-    let w = 0;
-    if (sig === 1) w = params.signalJunctionSec;
-    else if (sig === 2) w = params.signalInferredSec;
-    else w = params.signalMidblockSec;
-    return isBike ? w * params.signalBikeFactor : w;
+    const w = waits[sig];
+    return isBike ? w * waits[4] : w;
   }
 
   // ------------------------------------------------------------ 路网 Dijkstra
@@ -179,6 +193,8 @@
     const bikeMs = params.bikeSpeedKmh / 3.6;
     const pushMs = params.bikePushSpeedKmh / 3.6;
     const stepsF = params.stepsFactor;
+    const waits = computeSignalWaits(params);
+    waits.push(params.signalBikeFactor);
 
     while (heap.size > 0) {
       const [d, u] = heap.pop();
@@ -192,15 +208,15 @@
         if (!isBike) {
           if ((f & 1) === 0) continue;
           const sp = (f & 8) ? walkMs / stepsF : walkMs;
-          edgeT = length[e] / sp + signalWaitSec(f, false, params);
+          edgeT = length[e] / sp + signalWaitSec(f, false, waits);
         } else {
           const bm = (f >> 1) & 3;
           if (bm === 0) continue;
           if (bm === 2) {
-            edgeT = length[e] / bikeMs + signalWaitSec(f, true, params);
+            edgeT = length[e] / bikeMs + signalWaitSec(f, true, waits);
           } else {
             const sp = (f & 8) ? pushMs / stepsF : pushMs;
-            edgeT = length[e] / sp + signalWaitSec(f, true, params);
+            edgeT = length[e] / sp + signalWaitSec(f, true, waits);
           }
         }
         const nd = d + edgeT;
@@ -842,6 +858,8 @@
       let sigWait = 0;
       let pushDist = 0;
       let guard = 0;
+      const waits = computeSignalWaits(params);
+      waits.push(params.signalBikeFactor);
       while (parent[cur] >= 0 && guard++ < 50000) {
         const e = pEdge[cur];
         const f = flags[e];
@@ -853,7 +871,7 @@
           if (sig === 1) sigJ++;
           else if (sig === 2) sigI++;
           else sigM++;
-          sigWait += signalWaitSec(f, isBike, params);
+          sigWait += signalWaitSec(f, isBike, waits);
         }
         cur = parent[cur];
       }
@@ -1044,7 +1062,7 @@
     }
   }
 
-  const api = { IsochroneEngine, MODE_CODES };
+  const api = { IsochroneEngine, MODE_CODES, expectedSignalWait };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
   } else {

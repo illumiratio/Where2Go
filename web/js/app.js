@@ -554,6 +554,7 @@
     if (["bikePickupSec", "metroEntrySec", "metroExitSec", "metroTransferSec"].includes(k)) {
       return `${v}s (${(v / 60).toFixed(1)}分)`;
     }
+    if (k === "sigIProb") return `${Math.round(Number(v) * 100)}%`;
     if (k.endsWith("Sec")) return `${v}s`;
     if (k.endsWith("Kmh")) return `${v} km/h`;
     if (k.endsWith("M")) return `${v}m`;
@@ -563,6 +564,27 @@
     return v;
   };
 
+  function expWait(r, g, p = 1) {
+    if (r <= 0 || r + g <= 0 || p <= 0) return 0;
+    return p * ((r * r) / (2 * (r + g)));
+  }
+
+  function refreshSignalExpectedLabels() {
+    const p = state.params;
+    const jEl = document.getElementById("exp-sigJ");
+    const iEl = document.getElementById("exp-sigI");
+    const mEl = document.getElementById("exp-sigM");
+    if (jEl) jEl.textContent = `期望 ${expWait(p.sigJRedSec, p.sigJGreenSec, 1).toFixed(1)}s`;
+    if (iEl) iEl.textContent = `期望 ${expWait(p.sigIRedSec, p.sigIGreenSec, p.sigIProb).toFixed(1)}s`;
+    if (mEl) mEl.textContent = `期望 ${expWait(p.sigMRedSec, p.sigMGreenSec, 1).toFixed(1)}s`;
+  }
+
+  let paramDebounce = null;
+  function scheduleCompute(delay = 160) {
+    clearTimeout(paramDebounce);
+    paramDebounce = setTimeout(() => runCompute(false), delay);
+  }
+
   document.querySelectorAll("[data-param]").forEach((el) => {
     const k = el.dataset.param;
     el.oninput = () => {
@@ -570,19 +592,26 @@
       state.params[k] = v;
       const lbl = document.getElementById("val-" + k);
       if (lbl) lbl.textContent = fmtVal(k, v);
+      if (k.startsWith("sig")) refreshSignalExpectedLabels();
+      scheduleCompute(180);
+    };
+    el.onchange = () => {
+      clearTimeout(paramDebounce);
+      runCompute(false);
     };
   });
+  refreshSignalExpectedLabels();
 
-  document.getElementById("chk-hub-extra").onchange = (ev) => { state.params.useHubExtra = ev.target.checked; };
-  document.getElementById("chk-suburban").onchange = (ev) => { state.params.includeSuburban = ev.target.checked; };
-  document.getElementById("chk-maglev").onchange = (ev) => { state.params.includeMaglev = ev.target.checked; };
-  document.getElementById("grid-cell-select").onchange = (ev) => { state.params.gridCellM = Number(ev.target.value); };
+  document.getElementById("chk-hub-extra").onchange = (ev) => { state.params.useHubExtra = ev.target.checked; runCompute(false); };
+  document.getElementById("chk-suburban").onchange = (ev) => { state.params.includeSuburban = ev.target.checked; runCompute(false); };
+  document.getElementById("chk-maglev").onchange = (ev) => { state.params.includeMaglev = ev.target.checked; runCompute(false); };
+  document.getElementById("grid-cell-select").onchange = (ev) => { state.params.gridCellM = Number(ev.target.value); runCompute(false); };
   document.getElementById("chk-stations").onchange = (ev) => {
     state.showStations = ev.target.checked;
     if (state.lastResult) renderResult(state.lastResult, false);
   };
 
-  document.getElementById("btn-apply").onclick = () => runCompute(false);
+  document.getElementById("btn-apply").onclick = () => { clearTimeout(paramDebounce); runCompute(false); };
 
   document.getElementById("btn-reset-params").onclick = (ev) => {
     ev.preventDefault();
@@ -599,6 +628,7 @@
     document.getElementById("chk-suburban").checked = state.params.includeSuburban;
     document.getElementById("chk-maglev").checked = state.params.includeMaglev;
     document.getElementById("grid-cell-select").value = String(state.params.gridCellM);
+    refreshSignalExpectedLabels();
     runCompute(false);
     toast("已恢复默认参数");
   };

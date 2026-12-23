@@ -21,13 +21,17 @@
     bikeSpeedKmh: 13.5,
     bikePushSpeedKmh: 3.8,
     stepsFactor: 1.35,
-    // 共享单车
-    bikePickupSec: 90,     // 查找与扫码取车等待时间 (1~2 分钟)
-    bikeParkSec: 20,       // 地铁口停放共享单车时间
-    // 过马路红绿灯加权平均等待
-    signalJunctionSec: 20, // 已标注信号灯路口平均等待 (秒)
-    signalInferredSec: 12, // 推断主干交叉口加权平均等待 (秒)
-    signalMidblockSec: 10, // 路段信号人行横道平均等待 (秒)
+    // 骑行
+    bikePickupSec: 90,     // 查找与取车等待时间 (1~2 分钟，自有车可调至 0)
+    bikeParkSec: 20,       // 地铁口停放车辆时间
+    // 过马路红绿灯 (独立设置红灯 R / 绿灯 G 时长，按期望等待 E = R² / (2(R+G)) 计算；上限 180s)
+    sigJRedSec: 65,        // 标注信号灯路口红灯时长 (秒)
+    sigJGreenSec: 35,      // 标注信号灯路口绿灯时长 (秒)
+    sigIRedSec: 60,        // 推断主干交叉口红灯时长 (秒)
+    sigIGreenSec: 35,      // 推断主干交叉口绿灯时长 (秒)
+    sigIProb: 0.65,        // 推断主干交叉口实际有红绿灯的概率 (0~1)
+    sigMRedSec: 35,        // 路中信号斑马线红灯时长 (秒)
+    sigMGreenSec: 25,      // 路中信号斑马线绿灯时长 (秒)
     signalBikeFactor: 0.9, // 骑行遭遇信号灯等待系数
     // 地铁参数
     metroEntrySec: 180,    // 进站 (安检 + 闸机 + 步行至站台)

@@ -16,7 +16,7 @@
     <header class="sidebar-header">
       <div>
         <h1>Where2Go <span id="city-badge" class="badge">多城市 v2</span></h1>
-        <p class="subtitle">步行 · 共享单车 · 轨道交通 · 混搭等时圈</p>
+        <p class="subtitle">步行 · 骑行 · 轨道交通 · 混搭等时圈</p>
       </div>
       <div id="engine-status" class="status-pill status-loading">加载中</div>
     </header>
@@ -112,28 +112,66 @@
         </summary>
 
         <div class="param-group">
-          <div class="param-group-title">过马路红绿灯（加权平均等待）</div>
-          <div class="param-row">
-            <label>标注信号灯路口 <span id="val-signalJunctionSec">20s</span></label>
-            <input type="range" data-param="signalJunctionSec" min="0" max="60" step="2" value="20" />
+          <div class="param-group-title">过马路红绿灯（红/绿灯时长 → 期望等待）</div>
+
+          <div class="sig-subhead">
+            <span>标注信号灯路口</span>
+            <strong id="exp-sigJ" class="sig-exp">期望 21.1s</strong>
+          </div>
+          <div class="param-row pair">
+            <div>
+              <label>红灯 <span id="val-sigJRedSec">65s</span></label>
+              <input type="range" data-param="sigJRedSec" min="0" max="180" step="1" value="65" />
+            </div>
+            <div>
+              <label>绿灯 <span id="val-sigJGreenSec">35s</span></label>
+              <input type="range" data-param="sigJGreenSec" min="5" max="180" step="1" value="35" />
+            </div>
+          </div>
+
+          <div class="sig-subhead">
+            <span>推断主干交叉口</span>
+            <strong id="exp-sigI" class="sig-exp">期望 12.3s</strong>
+          </div>
+          <div class="param-row pair">
+            <div>
+              <label>红灯 <span id="val-sigIRedSec">60s</span></label>
+              <input type="range" data-param="sigIRedSec" min="0" max="180" step="1" value="60" />
+            </div>
+            <div>
+              <label>绿灯 <span id="val-sigIGreenSec">35s</span></label>
+              <input type="range" data-param="sigIGreenSec" min="5" max="180" step="1" value="35" />
+            </div>
           </div>
           <div class="param-row">
-            <label>推断主干交叉口 <span id="val-signalInferredSec">12s</span></label>
-            <input type="range" data-param="signalInferredSec" min="0" max="45" step="1" value="12" />
+            <label>推断路口有灯概率 <span id="val-sigIProb">65%</span></label>
+            <input type="range" data-param="sigIProb" min="0" max="1" step="0.05" value="0.65" />
           </div>
-          <div class="param-row">
-            <label>路段信号斑马线 <span id="val-signalMidblockSec">10s</span></label>
-            <input type="range" data-param="signalMidblockSec" min="0" max="40" step="1" value="10" />
+
+          <div class="sig-subhead">
+            <span>路中信号斑马线</span>
+            <strong id="exp-sigM" class="sig-exp">期望 10.2s</strong>
           </div>
-          <div class="param-row">
+          <div class="param-row pair">
+            <div>
+              <label>红灯 <span id="val-sigMRedSec">35s</span></label>
+              <input type="range" data-param="sigMRedSec" min="0" max="180" step="1" value="35" />
+            </div>
+            <div>
+              <label>绿灯 <span id="val-sigMGreenSec">25s</span></label>
+              <input type="range" data-param="sigMGreenSec" min="5" max="180" step="1" value="25" />
+            </div>
+          </div>
+
+          <div class="param-row" style="margin-top:6px;">
             <label>骑行等待系数 <span id="val-signalBikeFactor">0.9×</span></label>
             <input type="range" data-param="signalBikeFactor" min="0" max="1.5" step="0.1" value="0.9" />
           </div>
-          <p class="param-note">估算参考：周期 C≈90s、绿信比 0.45 时随机到达期望等待约 14s，叠加二次过街/右转交织按 20s 计。</p>
+          <p class="param-note">按随机到达期望值计算：E = p × R² / [2(R+G)]，红灯 R 可调至 180s。</p>
         </div>
 
         <div class="param-group">
-          <div class="param-group-title">步行与共享单车</div>
+          <div class="param-group-title">步行与骑行</div>
           <div class="param-row">
             <label>步行速度 <span id="val-walkSpeedKmh">4.5 km/h</span></label>
             <input type="range" data-param="walkSpeedKmh" min="3.0" max="6.5" step="0.1" value="4.5" />
