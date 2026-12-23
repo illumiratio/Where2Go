@@ -20,6 +20,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Download binary city data from Release
+        run: |
+          python3 scripts/download_data.py --repo "${{ github.repository }}"
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload web directory

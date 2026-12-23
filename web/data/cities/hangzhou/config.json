@@ -1,0 +1,208 @@
+{
+  "id": "hangzhou",
+  "name": "杭州市",
+  "shortName": "杭州",
+  "center": [
+    120.163,
+    30.259
+  ],
+  "zoom": 12,
+  "useGcj02": true,
+  "presets": [
+    {
+      "name": "龙翔桥",
+      "lon": 120.1635,
+      "lat": 30.2546
+    },
+    {
+      "name": "杭州东站",
+      "lon": 120.21482,
+      "lat": 30.29279
+    },
+    {
+      "name": "钱江路",
+      "lon": 120.2129,
+      "lat": 30.2552
+    },
+    {
+      "name": "武林广场",
+      "lon": 120.16444,
+      "lat": 30.27259
+    },
+    {
+      "name": "凤起路",
+      "lon": 120.16316,
+      "lat": 30.26345
+    },
+    {
+      "name": "市民中心",
+      "lon": 120.21122,
+      "lat": 30.24353
+    },
+    {
+      "name": "萧山国际机场",
+      "lon": 120.434,
+      "lat": 30.23599
+    },
+    {
+      "name": "火车西站",
+      "lon": 119.98653,
+      "lat": 30.298
+    }
+  ],
+  "lineConfig": {
+    "1": {
+      "headway": {
+        "peak": 180,
+        "offpeak": 300,
+        "weekend": 330
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#DF4661"
+    },
+    "2": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#FF7300"
+    },
+    "3": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#FFD700"
+    },
+    "4": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#6BC349"
+    },
+    "5": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#0DB0C8"
+    },
+    "6": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#0072CE"
+    },
+    "7": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 52,
+      "dwellSec": 30,
+      "color": "#88129E"
+    },
+    "8": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 50,
+      "dwellSec": 30,
+      "color": "#AC145A"
+    },
+    "9": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#BE4D00"
+    },
+    "10": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 46,
+      "dwellSec": 28,
+      "color": "#DAA520"
+    },
+    "16": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 480,
+        "weekend": 510
+      },
+      "speedKmh": 65,
+      "dwellSec": 30,
+      "color": "#FFB25B"
+    },
+    "19": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 72,
+      "dwellSec": 32,
+      "color": "#05C3DE",
+      "special": "suburban"
+    },
+    "杭海城际": {
+      "headway": {
+        "peak": 480,
+        "offpeak": 600,
+        "weekend": 600
+      },
+      "speedKmh": 72,
+      "dwellSec": 32,
+      "color": "#0077C8",
+      "special": "suburban"
+    },
+    "_default": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#64748b"
+    }
+  },
+  "patternHeadwayOverride": {},
+  "stationTransferExtra": {
+    "杭州东站": 90,
+    "钱江路": 60,
+    "凤起路": 60,
+    "打铁关": 60
+  },
+  "features": {
+    "suburban": true,
+    "maglev": false
+  }
+}

@@ -76,12 +76,12 @@ def _tlng(x, y):
     return r
 
 
-def make_converter(use_gcj, lon0, lat0):
+def make_converter(use_gcj, lon0, lat0, force_gcj=False):
     k0 = math.cos(math.radians(lat0))
     merc0 = math.log(math.tan(math.pi / 4 + math.radians(lat0) / 2))
 
     def to_map_lonlat(lon, lat):
-        if not use_gcj or not is_in_mainland_china(lon, lat):
+        if not use_gcj or (not force_gcj and not is_in_mainland_china(lon, lat)):
             return lon, lat
         a, ee = 6378245.0, 0.00669342162296594323
         dlat = _tlat(lon - 105.0, lat - 35.0)
@@ -466,6 +466,7 @@ def build_metro(city, raw_dir, out_dir, X, Y, project):
     allowed_routes = set(mf.get("routes", ["subway", "light_rail", "monorail"]))
     train_refs = set(mf.get("trainRefs", []))
     exclude_nets = mf.get("excludeNetworks", [])
+    include_nets = mf.get("includeNetworks", [])
     skip_rules = mf.get("skipPatterns", [])
     skip_refs = set(mf.get("skipRefs", []))
     aliases = mf.get("refAliases", {})
@@ -477,6 +478,8 @@ def build_metro(city, raw_dir, out_dir, X, Y, project):
         r = t.get("route")
         net = t.get("network") or ""
         if any(ex in net for ex in exclude_nets):
+            return False
+        if include_nets and not any(inc in net for inc in include_nets):
             return False
         if r in allowed_routes:
             if require_net and not net:
@@ -574,6 +577,17 @@ def build_metro(city, raw_dir, out_dir, X, Y, project):
             round(haversine(p["stops"][i][1], p["stops"][i][2], p["stops"][i + 1][1], p["stops"][i + 1][2]))
             for i in range(len(p["stops"]) - 1)
         ]
+
+    # 去重完全相同的 (线路, 站点序列) 关系，避免 OSM 重复映射摊薄发车频率
+    dedup_patterns = []
+    seen_pat = set()
+    for p in patterns:
+        sig = (p["line"], tuple(p["sids"]))
+        if sig in seen_pat:
+            continue
+        seen_pat.add(sig)
+        dedup_patterns.append(p)
+    patterns = dedup_patterns
 
     for s in stations:
         lon = sum(q[0] for q in s["pts"]) / len(s["pts"])
@@ -733,7 +747,7 @@ def build_city(city):
     raw_dir = os.path.join(RAW_ROOT, cid)
     out_dir = os.path.join(CITIES_OUT, cid)
     lon0, lat0 = city["center"]
-    project = make_converter(city.get("useGcj02", True), lon0, lat0)
+    project = make_converter(city.get("useGcj02", True), lon0, lat0, force_gcj=city.get("forceGcj02", False))
     X, Y, *_ = build_roads(city, raw_dir, out_dir, project)
     build_metro(city, raw_dir, out_dir, X, Y, project)
     write_city_config(city, out_dir)

@@ -1,0 +1,280 @@
+{
+  "id": "guangzhou",
+  "name": "广州市",
+  "shortName": "广州",
+  "center": [
+    113.324,
+    23.129
+  ],
+  "zoom": 12,
+  "useGcj02": true,
+  "presets": [
+    {
+      "name": "体育西路",
+      "lon": 113.3214,
+      "lat": 23.131
+    },
+    {
+      "name": "珠江新城",
+      "lon": 113.3215,
+      "lat": 23.1193
+    },
+    {
+      "name": "广州南站",
+      "lon": 113.27062,
+      "lat": 22.98897
+    },
+    {
+      "name": "广州东站",
+      "lon": 113.3249,
+      "lat": 23.1506
+    },
+    {
+      "name": "公园前",
+      "lon": 113.2643,
+      "lat": 23.1255
+    },
+    {
+      "name": "客村",
+      "lon": 113.3204,
+      "lat": 23.0962
+    },
+    {
+      "name": "机场南",
+      "lon": 113.3033,
+      "lat": 23.3894
+    },
+    {
+      "name": "万胜围",
+      "lon": 113.3845,
+      "lat": 23.0978
+    }
+  ],
+  "lineConfig": {
+    "1": {
+      "headway": {
+        "peak": 165,
+        "offpeak": 300,
+        "weekend": 330
+      },
+      "speedKmh": 45,
+      "dwellSec": 30,
+      "color": "#F3D03E"
+    },
+    "2": {
+      "headway": {
+        "peak": 165,
+        "offpeak": 300,
+        "weekend": 330
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#00629B"
+    },
+    "3": {
+      "headway": {
+        "peak": 140,
+        "offpeak": 270,
+        "weekend": 300
+      },
+      "speedKmh": 52,
+      "dwellSec": 32,
+      "color": "#ECA154"
+    },
+    "4": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 52,
+      "dwellSec": 30,
+      "color": "#00843D"
+    },
+    "5": {
+      "headway": {
+        "peak": 160,
+        "offpeak": 270,
+        "weekend": 300
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#C5003E"
+    },
+    "6": {
+      "headway": {
+        "peak": 195,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 45,
+      "dwellSec": 28,
+      "color": "#80225F"
+    },
+    "7": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 50,
+      "dwellSec": 30,
+      "color": "#97D700"
+    },
+    "8": {
+      "headway": {
+        "peak": 195,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#008C95"
+    },
+    "9": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 52,
+      "dwellSec": 30,
+      "color": "#71CC98"
+    },
+    "10": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#7389B2"
+    },
+    "11": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#FAC525"
+    },
+    "12": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#435428"
+    },
+    "13": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 58,
+      "dwellSec": 30,
+      "color": "#8E8C13"
+    },
+    "14": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 62,
+      "dwellSec": 32,
+      "color": "#81312F",
+      "regularOverrideIndependent": true
+    },
+    "18": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 480,
+        "weekend": 510
+      },
+      "speedKmh": 100,
+      "dwellSec": 40,
+      "color": "#0047BA",
+      "regularOverrideIndependent": true,
+      "special": "suburban"
+    },
+    "21": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 480,
+        "weekend": 510
+      },
+      "speedKmh": 65,
+      "dwellSec": 32,
+      "color": "#201747",
+      "regularOverrideIndependent": true
+    },
+    "22": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 480,
+        "weekend": 510
+      },
+      "speedKmh": 92,
+      "dwellSec": 38,
+      "color": "#CD5228",
+      "special": "suburban"
+    },
+    "GF": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#C4D600"
+    },
+    "APM": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 420,
+        "weekend": 420
+      },
+      "speedKmh": 34,
+      "dwellSec": 25,
+      "color": "#00B5E2"
+    },
+    "_default": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#64748b"
+    }
+  },
+  "patternHeadwayOverride": {
+    "快车": {
+      "peak": 1200,
+      "offpeak": 1800,
+      "weekend": 1800
+    }
+  },
+  "stationTransferExtra": {
+    "体育西路": 120,
+    "珠江新城": 90,
+    "广州南站": 90,
+    "公园前": 60,
+    "客村": 60,
+    "杨箕": 90,
+    "嘉禾望岗": 60
+  },
+  "features": {
+    "suburban": true,
+    "maglev": false
+  }
+}

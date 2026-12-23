@@ -268,19 +268,21 @@
       const share = (cfg.regularOverrideIndependent && !isOverride) ? 1.0 : (raw.share || 1.0);
       const effHw = isOverride ? baseHw : baseHw / Math.min(1.0, share);
 
-      // 优先直接查预制站间用时表 (metro_segments.json)，若未提供或 trackFactor 被手动修改则现场算
+      // 优先直接查预制站间用时表 (metro_segments.json)：
+      // 官方时刻表区间始终直接查表；估算区间在默认 trackFactor (1.08) 下查表，否则按当前参数现场计算
       const segTime = new Float32Array(raw.dist.length);
       const pre = segPatterns && segPatterns[i];
-      const usePre = pre && pre.segments && pre.segments.length === raw.dist.length && Math.abs((params.trackFactor || 1.08) - 1.08) < 1e-6;
-      if (usePre) {
-        for (let k = 0; k < raw.dist.length; k++) {
-          segTime[k] = pre.segments[k].totalSec;
-        }
-      } else {
-        const tf = cfg.trackFactor || params.trackFactor;
-        const speedMs = cfg.speedKmh / 3.6;
-        const dwell = cfg.dwellSec;
-        for (let k = 0; k < raw.dist.length; k++) {
+      const hasPre = pre && pre.segments && pre.segments.length === raw.dist.length;
+      const tfDefault = Math.abs((params.trackFactor || 1.08) - 1.08) < 1e-6;
+      const tf = cfg.trackFactor || params.trackFactor;
+      const speedMs = cfg.speedKmh / 3.6;
+      const dwell = cfg.dwellSec;
+      for (let k = 0; k < raw.dist.length; k++) {
+        const seg = hasPre ? pre.segments[k] : null;
+        const isOfficial = seg && seg.source && seg.source.startsWith("official");
+        if (seg && (isOfficial || tfDefault)) {
+          segTime[k] = seg.totalSec;
+        } else {
           segTime[k] = (raw.dist[k] * tf) / speedMs + dwell;
         }
       }
@@ -443,20 +445,22 @@
           stExit[curStation] = d;
           stExitState[curStation] = stIdx;
         }
-        // 2. 允许在本站换乘其他线路
+        // 2. 允许在本站换乘其他线路或同线不同支线交路
         if (tr < T) {
           const extra = params.useHubExtra ? (hubExtras[metro.stations[curStation].name] || 0) : 0;
-          const xferBase = params.metroTransferSec + extra;
           const nextBase = (tr + 1) * stride;
           const list = atStation[curStation];
+          const sameLineXfer = params.sameLineTransferSec !== undefined ? params.sameLineTransferSec : 60;
+          const crossLineXfer = params.metroTransferSec + extra;
           for (let i = 0; i < list.length; i++) {
             const ps2 = list[i];
             const p2 = patterns[psPattern[ps2]];
-            // 不原地换回同线路的同一方向虚拟干线/相同交路
-            if (p2.line === p.line && !p2.isOverride && !p.isOverride) continue;
             if (p2.id === p.id) continue;
+            // 已在本线普通交路/干线上时，不换进本线虚拟干线（避免无意义同线折返）
+            if (p2.line === p.line && p2.isVirtualTrunk && !p.isOverride) continue;
             const ns = nextBase + ps2;
-            const nd = d + xferBase + p2.waitSec;
+            const xferWalk = p2.line === p.line ? sameLineXfer : crossLineXfer;
+            const nd = d + xferWalk + p2.waitSec;
             if (nd <= maxTime && nd < psDist[ns]) {
               psDist[ns] = nd;
               psPrev[ns] = stIdx;
@@ -543,64 +547,152 @@
     let cell = params.gridCellM;
     let cols = Math.ceil((maxX - minX) / cell) + 1;
     let rows = Math.ceil((maxY - minY) / cell) + 1;
-    const MAX_CELLS = 360000;
+    const MAX_CELLS = 800000;
     if (cols * rows > MAX_CELLS) {
       cell = Math.ceil(Math.sqrt(((maxX - minX) * (maxY - minY)) / MAX_CELLS) / 10) * 10;
       cols = Math.ceil((maxX - minX) / cell) + 1;
       rows = Math.ceil((maxY - minY) / cell) + 1;
     }
 
+    const activeMask = (params.useTerrainMask !== false) ? mask : null;
+    if (activeMask && cell === activeMask.cell) {
+      // 将栅格节点精确对齐到 mask.bin 的格心 (x0 + (k + 0.5) * cell)，消除半格相位偏移
+      minX = activeMask.x0 + (Math.floor((minX - activeMask.x0) / cell) + 0.5) * cell;
+      minY = activeMask.y0 + (Math.floor((minY - activeMask.y0) / cell) + 0.5) * cell;
+      cols = Math.ceil((maxX - minX) / cell) + 1;
+      rows = Math.ceil((maxY - minY) / cell) + 1;
+      if (cols * rows > MAX_CELLS) {
+        cell = Math.ceil(Math.sqrt(((maxX - minX) * (maxY - minY)) / MAX_CELLS) / 10) * 10;
+        cols = Math.ceil((maxX - minX) / cell) + 1;
+        rows = Math.ceil((maxY - minY) / cell) + 1;
+      }
+    }
+
     const grid = new Float32Array(cols * rows);
     grid.fill(Infinity);
+    const gridMode = new Uint8Array(cols * rows);
+    gridMode.fill(255);
     const offMs = params.offRoadSpeedKmh / 3.6;
     const rCells = Math.ceil(r / cell);
     const r2 = r * r;
 
-    // 预计算圆形核偏移与离路时间
-    const kdx = [], kdy = [], kt = [];
+    // 预计算圆形核偏移与离路时间，并按距中心升序排列，记录径向前驱 kParent 用于“隔水阻断”
+    const kItems = [];
     for (let dy = -rCells; dy <= rCells; dy++) {
       for (let dx = -rCells; dx <= rCells; dx++) {
         const d2 = (dx * cell) ** 2 + (dy * cell) ** 2;
-        if (d2 <= r2) {
-          kdx.push(dx);
-          kdy.push(dy);
-          kt.push(Math.sqrt(d2) / offMs);
-        }
+        if (d2 <= r2) kItems.push({ dx, dy, d2, t: Math.sqrt(d2) / offMs });
       }
     }
+    kItems.sort((a, b) => a.d2 - b.d2);
+    const kdx = new Int16Array(kItems.length);
+    const kdy = new Int16Array(kItems.length);
+    const kt = new Float32Array(kItems.length);
+    const kParent = new Int32Array(kItems.length);
+    const keyToK = new Map();
+    for (let k = 0; k < kItems.length; k++) {
+      const it = kItems[k];
+      kdx[k] = it.dx;
+      kdy[k] = it.dy;
+      kt[k] = it.t;
+      keyToK.set(it.dx + "," + it.dy, k);
+    }
+    kParent[0] = -1;
+    for (let k = 1; k < kItems.length; k++) {
+      const dx = kdx[k], dy = kdy[k];
+      const m = Math.max(Math.abs(dx), Math.abs(dy));
+      const pdx = Math.round((dx * (m - 1)) / m);
+      const pdy = Math.round((dy * (m - 1)) / m);
+      const p = keyToK.get(pdx + "," + pdy);
+      kParent[k] = p !== undefined ? p : 0;
+    }
+    const kBlocked = new Uint8Array(kItems.length);
 
-    const activeMask = (params.useTerrainMask !== false) ? mask : null;
-
-    // 预计算各栅格中心对应的掩膜值，避免 splat 内重复除算 (只算一次！)
+    // 若启用掩膜，对每个栅格中心及其 4 个亚像素采样检查：
+    // 若格心在掩膜=1 内则禁入；确保 120m 大格不会漏掉 60m 水域岸线
     let cellMask = null;
     if (activeMask) {
       cellMask = new Uint8Array(cols * rows);
+      const q = cell * 0.25;
       for (let rr = 0; rr < rows; rr++) {
         const py = minY + rr * cell;
         const off = rr * cols;
         for (let cc = 0; cc < cols; cc++) {
-          cellMask[off + cc] = maskAt(activeMask, minX + cc * cell, py);
+          const px = minX + cc * cell;
+          let mv = maskAt(activeMask, px, py);
+          if (mv === 0 && cell > activeMask.cell) {
+            // 大栅格下若四周 2/4 以上子点落入水域/飞行区，也按禁入收敛，减少岸线外溢
+            let wCnt = 0;
+            if (maskAt(activeMask, px - q, py - q) === 1) wCnt++;
+            if (maskAt(activeMask, px + q, py - q) === 1) wCnt++;
+            if (maskAt(activeMask, px - q, py + q) === 1) wCnt++;
+            if (maskAt(activeMask, px + q, py + q) === 1) wCnt++;
+            if (wCnt >= 2) mv = 1;
+          }
+          cellMask[off + cc] = mv;
         }
       }
     }
 
-    function splat(px, py, tp, isBikeNode) {
+    const allowWalkInBike = params.mode !== "bike";
+    const bikeParkSec = params.bikeParkSec || 0;
+
+    function splat(px, py, tp, modeCode, isBikeNode) {
       if (tp > maxTime) return;
       const c0 = Math.round((px - minX) / cell);
       const r0 = Math.round((py - minY) / cell);
-      for (let k = 0; k < kdx.length; k++) {
+      const kLen = kdx.length;
+      if (cellMask) {
+        for (let k = 0; k < kLen; k++) {
+          const p = kParent[k];
+          if (p >= 0 && kBlocked[p]) {
+            kBlocked[k] = 1;
+            continue;
+          }
+          const cc = c0 + kdx[k];
+          const rr = r0 + kdy[k];
+          if (cc < 0 || cc >= cols || rr < 0 || rr >= rows) {
+            kBlocked[k] = 1;
+            continue;
+          }
+          const idx = rr * cols + cc;
+          const mv = cellMask[idx];
+          if (mv === 1) {
+            // 水域 / 飞行区 / 军事禁区：阻断本步及后续射线方向，杜绝“隔水瞬移”到无桥孤岛或对岸
+            kBlocked[k] = 1;
+            continue;
+          }
+          let extra = 0;
+          if (mv === 2 && isBikeNode) {
+            if (!allowWalkInBike) {
+              // 纯骑行模式：禁止骑行进入航站楼 / 站厅 / 广场
+              kBlocked[k] = 1;
+              continue;
+            }
+            // 智能混搭等含步行模式：视为停车后步行进入，避免地铁站四周被挖成白色空洞
+            extra = bikeParkSec;
+          }
+          kBlocked[k] = 0;
+          const cand = tp + kt[k] + extra;
+          if (cand > maxTime) continue;
+          if (cand < grid[idx]) {
+            grid[idx] = cand;
+            gridMode[idx] = modeCode;
+          }
+        }
+        return;
+      }
+      for (let k = 0; k < kLen; k++) {
         const cc = c0 + kdx[k];
         const rr = r0 + kdy[k];
         if (cc < 0 || cc >= cols || rr < 0 || rr >= rows) continue;
         const idx = rr * cols + cc;
-        if (cellMask) {
-          const mv = cellMask[idx];
-          if (mv === 1) continue;               // 水域 / 飞行区 / 军事禁区：绝对禁止离路外扩
-          if (mv === 2 && isBikeNode) continue; // 航站楼 / 站厅 / 广场：禁止纯骑行或骑行末程涂入
-        }
         const cand = tp + kt[k];
         if (cand > maxTime) continue;
-        if (cand < grid[idx]) grid[idx] = cand;
+        if (cand < grid[idx]) {
+          grid[idx] = cand;
+          gridMode[idx] = modeCode;
+        }
       }
     }
 
@@ -611,7 +703,7 @@
       const ux = gx[u], uy = gy[u];
       const mu = bestMode[u];
       const uBike = mu === 1 || mu === 4 || mu === 5;
-      splat(ux, uy, tu, uBike);
+      splat(ux, uy, tu, mu, uBike);
       const eStart = offsets[u];
       const eEnd = offsets[u + 1];
       for (let e = eStart; e < eEnd; e++) {
@@ -629,17 +721,18 @@
           const sy = uy + (vy - uy) * frac;
           // 从两端按较保守速度向外扩散时间
           let ts = tu + (len * frac) / offMs;
+          let mCode = mu;
           let isBike = uBike;
           if (tv <= maxTime) {
             const ts2 = tv + (len * (1 - frac)) / offMs;
-            if (ts2 < ts) { ts = ts2; isBike = vBike; }
+            if (ts2 < ts) { ts = ts2; mCode = mv; isBike = vBike; }
           }
-          splat(sx, sy, ts, isBike);
+          splat(sx, sy, ts, mCode, isBike);
         }
       }
     }
 
-    return { grid, cols, rows, x0: minX, y0: minY, cell, reachableCount };
+    return { grid, gridMode, cellMask, cols, rows, x0: minX, y0: minY, cell, reachableCount };
   }
 
   // ------------------------------------------------------------ 主引擎类
@@ -652,6 +745,43 @@
       this.mask = maskBuffer ? parseMask(maskBuffer) : null;
       this._transitCache = new Map();
       this.cache = null;
+    }
+
+    // 生成“按最优到达方式着色”的 RGBA 图层 (去掉易在放大时变模糊的栅格分界线)
+    buildModeLayer(durationMin) {
+      const c = this.cache;
+      if (!c || !c.raster) return null;
+      const { grid, gridMode, cols, rows, x0, y0, cell } = c.raster;
+      const th = durationMin * 60;
+      const palette = {
+        0: [37, 99, 235],   // 纯步行 蓝
+        1: [5, 150, 105],   // 纯骑行 绿
+        2: [124, 58, 237],  // 步→铁→步 紫
+        3: [217, 119, 6],   // 骑→铁→步 橙
+        4: [219, 39, 119],  // 步→铁→骑 粉
+        5: [220, 38, 38],   // 骑→铁→骑 红
+      };
+      const rgba = new Uint8ClampedArray(cols * rows * 4);
+      for (let r = 0; r < rows; r++) {
+        // Canvas row 0 在最北端 (r = rows - 1)
+        const oy = rows - 1 - r;
+        const roff = r * cols;
+        for (let col = 0; col < cols; col++) {
+          const idx = roff + col;
+          if (grid[idx] > th) continue;
+          const rgb = palette[gridMode[idx]];
+          if (!rgb) continue;
+          const pi = (oy * cols + col) * 4;
+          rgba[pi] = rgb[0];
+          rgba[pi + 1] = rgb[1];
+          rgba[pi + 2] = rgb[2];
+          rgba[pi + 3] = 120;
+        }
+      }
+      const proj = this.graph.projector;
+      const [lonW, latS] = proj.unproject(x0 - cell * 0.5, y0 - cell * 0.5);
+      const [lonE, latN] = proj.unproject(x0 + (cols - 0.5) * cell, y0 + (rows - 0.5) * cell);
+      return { width: cols, height: rows, bounds: [[latS, lonW], [latN, lonE]], rgba: rgba.buffer };
     }
 
     // 生成供地图叠加核对的低分辨率 RGBA 掩膜预览图 (仅在用户开启“预览地形掩膜”时调用)
@@ -916,7 +1046,7 @@
     extractAllContours(durationMin, contoursList) {
       const c = this.cache;
       if (!c || !c.raster) return { layers: [] };
-      const { grid, cols, rows, x0, y0, cell } = c.raster;
+      const { grid, cellMask, cols, rows, x0, y0, cell } = c.raster;
       const proj = this.graph.projector;
       const mins = Array.from(new Set(contoursList.filter((m) => m > 0 && m <= durationMin))).sort((a, b) => a - b);
       if (!mins.includes(durationMin) && durationMin > 0) mins.push(durationMin);
@@ -924,7 +1054,7 @@
 
       const layers = mins.map((m) => {
         const th = m * 60;
-        const polysXY = Contours.extractContours(grid, cols, rows, x0, y0, cell, th);
+        const polysXY = Contours.extractContours(grid, cols, rows, x0, y0, cell, th, cellMask);
         let areaKm2 = 0;
         const polygons = polysXY.map((poly) =>
           poly.map((ring, rIdx) => {
@@ -1037,7 +1167,12 @@
           curLeg.to = S[item.station].name;
         } else if (item.kind === 3) {
           const p = patterns[item.pi];
-          const extra = this.cache.params.useHubExtra ? (hubExtras[S[item.station].name] || 0) : 0;
+          const prevLine = curLeg ? curLeg.line : null;
+          const isSameLine = prevLine === p.line;
+          const extra = (!isSameLine && this.cache.params.useHubExtra) ? (hubExtras[S[item.station].name] || 0) : 0;
+          const xferWalk = isSameLine
+            ? (this.cache.params.sameLineTransferSec !== undefined ? this.cache.params.sameLineTransferSec : 60)
+            : (this.cache.params.metroTransferSec + extra);
           curLeg = {
             line: p.line,
             name: p.name,
@@ -1048,7 +1183,8 @@
             rideSec: 0,
             waitSec: p.waitSec,
             headwaySec: p.headwaySec,
-            transferSec: this.cache.params.metroTransferSec + extra,
+            transferSec: xferWalk,
+            sameLineTransfer: isSameLine,
             transferStation: S[item.station].name,
           };
           legs.push(curLeg);

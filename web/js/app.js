@@ -27,8 +27,11 @@
     cityId: null,
     cityConfig: null,
     metroSegments: null,
+    stations: [],
+    places: [],
     origin: { name: "—", lon: 121.47519, lat: 31.23285 },
     params: { ...DEFAULT_PARAMS },
+    colorBy: "time", // time | mode
     basemap: "amap_vec",
     inspectMode: false,
     showStations: true,
@@ -53,6 +56,8 @@
   let tileLayer = null;
   let maskOverlay = null;
   let maskPreviewData = null;
+  let modeOverlay = null;
+  let lastModeData = null;
   let originMarker = null;
   let probeMarker = null;
 
@@ -118,6 +123,7 @@
       updateOriginMarker();
       if (state.lastResult) renderResult(state.lastResult, false);
       if (maskOverlay && maskPreviewData) renderMaskOverlay(maskPreviewData);
+      if (state.colorBy === "mode" && lastModeData) renderModeOverlay(lastModeData);
     }
   }
 
@@ -151,7 +157,7 @@
   }
 
   // ------------------------------------------------------------ Worker 通信
-  const worker = new Worker("./js/worker.js?v=20261223c");
+  const worker = new Worker("./js/worker.js?v=20261223n");
   let reqSeq = 0;
   const pending = new Map();
 
@@ -176,9 +182,13 @@
       state.cityId = msg.cityId;
       state.cityConfig = msg.config;
       state.metroSegments = msg.metroSegments || null;
+      state.stations = msg.stations || [];
+      state.places = msg.places || [];
       state.hasMask = !!msg.hasMask;
       maskPreviewData = null;
+      lastModeData = null;
       if (maskOverlay) { map.removeLayer(maskOverlay); maskOverlay = null; }
+      if (modeOverlay) { map.removeLayer(modeOverlay); modeOverlay = null; }
       document.getElementById("row-use-mask").classList.toggle("hidden", !state.hasMask);
       document.getElementById("row-show-mask").classList.toggle("hidden", !state.hasMask);
       if (state.hasMask && document.getElementById("chk-show-mask").checked) {
@@ -186,7 +196,8 @@
       }
       applyCityConfigToUI(msg.config, msg.stats);
       setStatus("ready", "就绪");
-      toast(`已加载${msg.config.shortName}：${(msg.stats.nodes / 10000).toFixed(1)}万路口 · ${msg.stats.stations}座轨交站`, 2800);
+      const plTxt = msg.stats.places ? ` · ${msg.stats.places}处地标` : "";
+      toast(`已加载${msg.config.shortName}：${(msg.stats.nodes / 10000).toFixed(1)}万路口 · ${msg.stats.stations}座轨交站${plTxt}`, 2800);
       runCompute(false);
       if (p) { pending.delete(msg.id); p.resolve(msg); }
       return;
@@ -239,6 +250,14 @@
     state.origin = { ...presets[0] };
     updateOriginMarker();
     map.setView(gcjToMapLatLng(presets[0].lon, presets[0].lat), cfg.zoom || 12);
+
+    // 切换城市时清空搜索框与下拉列表
+    const searchEl = document.getElementById("place-search");
+    const clearEl = document.getElementById("place-search-clear");
+    const resEl = document.getElementById("place-search-results");
+    if (searchEl) searchEl.value = "";
+    if (clearEl) clearEl.classList.add("hidden");
+    if (resEl) resEl.classList.add("hidden");
 
     // 清空上次探测点
     if (probeMarker) {
@@ -311,7 +330,6 @@
     const seq = ++state.computeSeq;
     state.computing = true;
     setStatus("busy", "计算中…");
-    document.getElementById("btn-apply").disabled = true;
     try {
       const computeMax = Math.max(state.params.durationMin, 60);
       const params = {
@@ -332,11 +350,16 @@
       }
       state.cachedMaxMin = computeMax;
       state.lastResult = res;
+      if (state.colorBy === "mode") {
+        lastModeData = await callWorker("modeLayer", { durationMin: state.params.durationMin });
+        if (seq !== state.computeSeq) return;
+      } else {
+        lastModeData = null;
+      }
       renderResult(res, fit);
       setStatus("ready", "就绪");
     } finally {
       state.computing = false;
-      document.getElementById("btn-apply").disabled = false;
     }
   }
 
@@ -352,6 +375,9 @@
       durationMin: state.params.durationMin,
       contours: activeContours(),
     });
+    if (state.colorBy === "mode") {
+      lastModeData = await callWorker("modeLayer", { durationMin: state.params.durationMin });
+    }
     state.lastResult = { ...state.lastResult, layers: res.layers, reachableStations: res.reachableStations };
     renderResult(state.lastResult, false);
   }
@@ -360,31 +386,87 @@
     return /^\d+$/.test(l) ? `${l}号线` : l;
   }
 
+  function renderModeOverlay(data) {
+    if (modeOverlay) { map.removeLayer(modeOverlay); modeOverlay = null; }
+    if (!data) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = data.width;
+    canvas.height = data.height;
+    const ctx = canvas.getContext("2d");
+    const img = new ImageData(new Uint8ClampedArray(data.rgba), data.width, data.height);
+    ctx.putImageData(img, 0, 0);
+    const [[latS, lonW], [latN, lonE]] = data.bounds;
+    const sw = gcjToMapLatLng(lonW, latS);
+    const ne = gcjToMapLatLng(lonE, latN);
+    modeOverlay = L.imageOverlay(canvas.toDataURL("image/png"), [sw, ne], { opacity: 1.0, interactive: false }).addTo(map);
+  }
+
   function renderResult(res, fit) {
     isoGroup.clearLayers();
     stationGroup.clearLayers();
+    if (modeOverlay) { map.removeLayer(modeOverlay); modeOverlay = null; }
 
     const maxMin = state.params.durationMin;
     const lineCfgMap = (state.cityConfig && state.cityConfig.lineConfig) || {};
     let totalHoles = 0;
     const allBounds = [];
 
-    for (const layer of res.layers) {
-      const { fill, stroke } = ringColor(layer.minutes);
+    // 升序排列: [15, 30, 45, 60]
+    const ascLayers = [...res.layers].sort((a, b) => a.minutes - b.minutes);
+    const convertedLayers = ascLayers.map((layer) => {
       const multiLatLng = layer.polygons.map((poly) => {
         totalHoles += Math.max(0, poly.length - 1);
         return poly.map((ring) => ring.map(([lon, lat]) => gcjToMapLatLng(lon, lat)));
       });
-      if (multiLatLng.length === 0) continue;
-      const lyr = L.polygon(multiLatLng, {
-        color: stroke,
-        weight: layer.minutes === maxMin ? 1.8 : 1.1,
-        opacity: 0.85,
-        fillColor: fill,
-        fillOpacity: layer.minutes === maxMin ? 0.2 : 0.24,
-        interactive: false,
-      }).addTo(isoGroup);
-      allBounds.push(lyr.getBounds());
+      // 扁平化为所有环 (外环 + 孔洞)，用于 evenodd 精确对称差形成无混叠圆环
+      const allRings = [];
+      for (const poly of multiLatLng) for (const ring of poly) allRings.push(ring);
+      return { layer, multiLatLng, allRings };
+    });
+
+    if (state.colorBy === "time") {
+      // 互不重叠的色带填充 (evenodd 异或: 当前层 ⊕ 上一层)，内圈颜色不再被外圈叠加变脏！
+      for (let i = 0; i < convertedLayers.length; i++) {
+        const cur = convertedLayers[i];
+        if (cur.allRings.length === 0) continue;
+        const bandRings = i === 0 ? cur.allRings : cur.allRings.concat(convertedLayers[i - 1].allRings);
+        const { fill } = ringColor(cur.layer.minutes);
+        const bandPoly = L.polygon(bandRings, {
+          fillRule: "evenodd",
+          stroke: false,
+          fillColor: fill,
+          fillOpacity: 0.36,
+          interactive: false,
+        }).addTo(isoGroup);
+        allBounds.push(bandPoly.getBounds());
+      }
+      // 顶层绘制清晰的等时边界线
+      for (const cur of convertedLayers) {
+        if (cur.multiLatLng.length === 0) continue;
+        const { stroke } = ringColor(cur.layer.minutes);
+        L.polygon(cur.multiLatLng, {
+          fill: false,
+          color: stroke,
+          weight: cur.layer.minutes === maxMin ? 1.8 : 1.0,
+          opacity: 0.85,
+          interactive: false,
+        }).addTo(isoGroup);
+      }
+    } else {
+      // 按到达方式着色 (含深色方式切换分界线) + 顶层叠等时边界线
+      if (lastModeData) renderModeOverlay(lastModeData);
+      for (const cur of convertedLayers) {
+        if (cur.multiLatLng.length === 0) continue;
+        const p = L.polygon(cur.multiLatLng, {
+          fill: false,
+          color: cur.layer.minutes === maxMin ? "#0f172a" : "#334155",
+          weight: cur.layer.minutes === maxMin ? 1.8 : 1.0,
+          opacity: cur.layer.minutes === maxMin ? 0.8 : 0.55,
+          dashArray: cur.layer.minutes === maxMin ? null : "4,3",
+          interactive: false,
+        }).addTo(isoGroup);
+        allBounds.push(p.getBounds());
+      }
     }
 
     if (state.showStations && res.reachableStations) {
@@ -441,15 +523,30 @@
     const mapLeg = document.getElementById("map-legend");
     if (res.layers.length === 0) {
       mapLeg.classList.add("hidden");
+    } else if (state.colorBy === "mode") {
+      mapLeg.classList.remove("hidden");
+      const activeCodes = Object.entries(res.modeCounts || {})
+        .filter(([, cnt]) => cnt > 0)
+        .sort((a, b) => Number(a[0]) - Number(b[0]));
+      mapLeg.innerHTML =
+        `<div class="legend-title">最优到达方式 (≤ ${maxMin} 分钟)</div>` +
+        activeCodes
+          .map(([code]) => {
+            const m = MODE_META[code];
+            return `<div class="legend-item"><span><i class="legend-swatch" style="background:${m.color};border:1px solid ${m.color};opacity:0.75"></i>${m.label}</span></div>`;
+          })
+          .join("") +
+        `<div class="hint" style="margin-top:4px;font-size:10px;">虚线为内圈时间边界</div>`;
     } else {
       mapLeg.classList.remove("hidden");
       const asc = [...res.layers].sort((a, b) => a.minutes - b.minutes);
       mapLeg.innerHTML =
-        `<div class="legend-title">到达时间边界</div>` +
+        `<div class="legend-title">到达时间分层</div>` +
         asc
-          .map((l) => {
+          .map((l, idx) => {
             const { fill, stroke } = ringColor(l.minutes);
-            return `<div class="legend-item"><span><i class="legend-swatch" style="background:${fill};border:1px solid ${stroke};opacity:0.75"></i>≤ ${l.minutes} 分钟</span><span>${l.areaKm2} km²</span></div>`;
+            const label = idx === 0 ? `≤ ${l.minutes} 分钟` : `${asc[idx - 1].minutes}–${l.minutes} 分钟`;
+            return `<div class="legend-item"><span><i class="legend-swatch" style="background:${fill};border:1px solid ${stroke};opacity:0.7"></i>${label}</span><span>${l.areaKm2} km²</span></div>`;
           })
           .join("");
     }
@@ -493,7 +590,9 @@
       const sub = l.legs
         .map((ml) => {
           const lineName = formatLineLabel(ml.line);
-          const xfer = ml.transferSec ? `换乘 ${(ml.transferSec / 60).toFixed(1)}分 + ` : "";
+          const xfer = ml.transferSec
+            ? `${ml.sameLineTransfer ? "同线换乘" : "换乘"} ${(ml.transferSec / 60).toFixed(1)}分 + `
+            : "";
           return `<div><span class="line-tag" style="background:${ml.color}">${lineName}</span>${ml.from} → ${ml.to} (${ml.stops}站)
             <div class="explain-sub">${xfer}等车 ${(ml.waitSec / 60).toFixed(1)}分(间隔${(ml.headwaySec / 60).toFixed(1)}分) · 乘车 ${(ml.rideSec / 60).toFixed(1)}分</div></div>`;
         })
@@ -561,8 +660,21 @@
     runCompute(false);
   };
 
+  document.querySelectorAll("#color-by-toggle .seg-btn").forEach((btn) => {
+    btn.onclick = async () => {
+      document.querySelectorAll("#color-by-toggle .seg-btn").forEach((x) => x.classList.remove("active"));
+      btn.classList.add("active");
+      state.colorBy = btn.dataset.colorby;
+      if (!state.ready || !state.lastResult) return;
+      if (state.colorBy === "mode") {
+        lastModeData = await callWorker("modeLayer", { durationMin: state.params.durationMin });
+      }
+      renderResult(state.lastResult, false);
+    };
+  });
+
   const fmtVal = (k, v) => {
-    if (["bikePickupSec", "metroEntrySec", "metroExitSec", "metroTransferSec"].includes(k)) {
+    if (["bikePickupSec", "metroEntrySec", "metroExitSec", "metroTransferSec", "sameLineTransferSec"].includes(k)) {
       return `${v}s (${(v / 60).toFixed(1)}分)`;
     }
     if (k === "sigIProb") return `${Math.round(Number(v) * 100)}%`;
@@ -654,8 +766,6 @@
     if (state.lastResult) renderResult(state.lastResult, false);
   };
 
-  document.getElementById("btn-apply").onclick = () => { clearTimeout(paramDebounce); runCompute(false); };
-
   document.getElementById("btn-reset-params").onclick = (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
@@ -729,23 +839,41 @@
   const patternSelect = document.getElementById("metro-pattern-select");
   const tableBody = document.getElementById("metro-table-body");
 
+  const SOURCE_LABELS = {
+    official_fltime: "官方首末班",
+    official_express: "官方大站车",
+    official_multihop: "官方跨站汇总",
+    official_split: "官方区间拆分",
+    estimated: "距离估算",
+  };
+
   function renderMetroPattern(idx) {
     const ms = state.metroSegments;
     if (!ms || !ms.patterns || !ms.patterns[idx]) return;
     const p = ms.patterns[idx];
     const hw = p.headway || {};
+    const hasOfficial = (p.officialMatched || 0) > 0;
+    const srcNote = hasOfficial
+      ? ` · 官方表 ${p.officialMatched}/${p.totalSegments || p.segments.length}`
+      : ` · 巡航 ${p.speedKmh} km/h · 折算 ×${p.trackFactor} · 停站 ${p.dwellSec}s`;
     document.getElementById("metro-modal-meta").textContent =
-      `全程 ${(p.totalDistM / 1000).toFixed(1)} km · 约 ${p.totalMin} 分 · 巡航 ${p.speedKmh} km/h · 折算 ×${p.trackFactor} · 停站 ${p.dwellSec}s · 单交路间隔 高峰${(hw.peak / 60).toFixed(1)}/平峰${(hw.offpeak / 60).toFixed(1)}/周末${(hw.weekend / 60).toFixed(1)} 分`;
+      `全程 ${(p.totalDistM / 1000).toFixed(1)} km · 约 ${p.totalMin} 分${srcNote} · 单交路间隔 高峰${(hw.peak / 60).toFixed(1)}/平峰${(hw.offpeak / 60).toFixed(1)}/周末${(hw.weekend / 60).toFixed(1)} 分`;
     tableBody.innerHTML = p.segments
-      .map((s, k) => `<tr>
+      .map((s, k) => {
+        const isOff = s.source && s.source.startsWith("official");
+        const detail = isOff
+          ? `${SOURCE_LABELS[s.source] || "官方"}（含停站）`
+          : `${s.runSec}s + ${s.dwellSec}s`;
+        return `<tr>
         <td>${k + 1}</td>
         <td>${s.from} → ${s.to}</td>
         <td>${s.distM} m</td>
         <td>${s.trackM} m</td>
-        <td>${s.runSec}s + ${s.dwellSec}s</td>
+        <td>${detail}</td>
         <td><b>${s.totalSec}s</b> (${(s.totalSec / 60).toFixed(2)}分)</td>
         <td>${s.cumMin} 分</td>
-      </tr>`)
+      </tr>`;
+      })
       .join("");
   }
 
@@ -755,9 +883,14 @@
       toast("当前城市暂无站间用时表数据");
       return;
     }
-    document.getElementById("metro-modal-title").textContent = `${ms.name} · 单线站间用时表`;
+    const ts = ms.timetableSource;
+    document.getElementById("metro-modal-title").textContent =
+      ts ? `${ms.name} · 单线站间用时表（含官方时刻表 ${ts.officialSegments}/${ts.totalSegments}）` : `${ms.name} · 单线站间用时表`;
     patternSelect.innerHTML = ms.patterns
-      .map((p, idx) => `<option value="${idx}">${p.name} (${p.segments.length}区间 · 约${p.totalMin}分)</option>`)
+      .map((p, idx) => {
+        const tag = (p.officialMatched || 0) > 0 ? " [官方]" : "";
+        return `<option value="${idx}">${p.name}${tag} (${p.segments.length}区间 · 约${p.totalMin}分)</option>`;
+      })
       .join("");
     patternSelect.onchange = () => renderMetroPattern(Number(patternSelect.value));
     renderMetroPattern(0);
@@ -770,14 +903,15 @@
   document.getElementById("btn-export-metro-csv").onclick = () => {
     const ms = state.metroSegments;
     if (!ms || !ms.patterns) return;
-    const rows = [["线路", "交路", "序号", "起点站", "终点站", "直线距(m)", "折算轨长(m)", "巡航速度(km/h)", "运行(s)", "停站(s)", "区间用时(s)", "累计(分)", "高峰间隔(分)", "平峰间隔(分)", "周末间隔(分)"]];
+    const rows = [["线路", "交路", "序号", "起点站", "终点站", "直线距(m)", "折算轨长(m)", "巡航速度(km/h)", "运行(s)", "停站(s)", "区间用时(s)", "累计(分)", "高峰间隔(分)", "平峰间隔(分)", "周末间隔(分)", "数据来源"]];
     for (const p of ms.patterns) {
       const hw = p.headway || {};
       p.segments.forEach((s, k) => {
         rows.push([
           p.line, p.name, k + 1, s.from, s.to, s.distM, s.trackM, p.speedKmh,
-          s.runSec, s.dwellSec, s.totalSec, s.cumMin,
+          s.runSec == null ? "" : s.runSec, s.dwellSec == null ? "" : s.dwellSec, s.totalSec, s.cumMin,
           ((hw.peak || 0) / 60).toFixed(1), ((hw.offpeak || 0) / 60).toFixed(1), ((hw.weekend || 0) / 60).toFixed(1),
+          SOURCE_LABELS[s.source] || "距离估算",
         ]);
       });
     }
@@ -791,6 +925,167 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast(`已导出 ${state.cityId}_metro_segments.csv`);
   };
+
+  // ------------------------------------------------------------ 本地地点查询栏 (预设 + 地铁站 + 主要地标 + 经纬度)
+  const PLACE_CAT_META = {
+    preset: { label: "预设", prio: 0 },
+    coord: { label: "坐标", prio: 0 },
+    metro: { label: "地铁", prio: 1 },
+    hub: { label: "枢纽", prio: 2 },
+    edu: { label: "高校", prio: 3 },
+    hosp: { label: "医院", prio: 4 },
+    mall: { label: "商圈", prio: 5 },
+    civic: { label: "地标", prio: 6 },
+    park: { label: "公园", prio: 7 },
+  };
+  const searchInput = document.getElementById("place-search");
+  const searchClear = document.getElementById("place-search-clear");
+  const searchResults = document.getElementById("place-search-results");
+  let searchItems = [];
+  let searchActiveIdx = -1;
+
+  function parseCoordQuery(q) {
+    const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,，\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (!m) return null;
+    let a = parseFloat(m[1]), b = parseFloat(m[2]);
+    if (!isFinite(a) || !isFinite(b)) return null;
+    // 自动判断 lon/lat 顺序 (中国范围: lon 73..136, lat 18..54)
+    if (a >= 18 && a <= 54 && b >= 73 && b <= 136) [a, b] = [b, a];
+    if (a < -180 || a > 180 || b < -90 || b > 90) return null;
+    return { name: `坐标 (${a.toFixed(5)}, ${b.toFixed(5)})`, lon: a, lat: b, cat: "coord", sub: "GCJ-02 直跳" };
+  }
+
+  function runPlaceSearch(rawQ) {
+    const q = (rawQ || "").trim();
+    searchClear.classList.toggle("hidden", q.length === 0);
+    if (!q) {
+      searchItems = [];
+      searchActiveIdx = -1;
+      searchResults.classList.add("hidden");
+      return;
+    }
+    const coord = parseCoordQuery(q);
+    if (coord) {
+      searchItems = [coord];
+      searchActiveIdx = 0;
+      renderSearchResults();
+      return;
+    }
+    const ql = q.toLowerCase();
+    const hits = [];
+
+    const scoreAndPush = (name, lon, lat, cat, sub) => {
+      const nl = name.toLowerCase();
+      const idx = nl.indexOf(ql);
+      if (idx < 0) return;
+      const matchRank = idx === 0 ? (nl.length === ql.length ? 0 : 1) : 2;
+      const prio = (PLACE_CAT_META[cat] && PLACE_CAT_META[cat].prio) ?? 9;
+      hits.push({ name, lon, lat, cat, sub, score: matchRank * 100 + prio * 10 + Math.min(9, nl.length / 6) });
+    };
+
+    const presets = (state.cityConfig && state.cityConfig.presets) || [];
+    for (const p of presets) scoreAndPush(p.name, p.lon, p.lat, "preset", "快捷起点");
+    for (const s of state.stations) {
+      const lnTxt = s.lines && s.lines.length ? s.lines.map(formatLineLabel).join(" / ") : "轨交站";
+      scoreAndPush(s.name, s.lon, s.lat, "metro", lnTxt);
+    }
+    for (const arr of state.places) {
+      scoreAndPush(arr[0], arr[1], arr[2], arr[3], "");
+    }
+
+    hits.sort((a, b) => a.score - b.score || a.name.length - b.name.length);
+    // 简单去重（同名同坐标 < 50m 只留优先级更高的）
+    const dedup = [];
+    for (const h of hits) {
+      if (dedup.some((d) => d.name === h.name && Math.abs(d.lon - h.lon) < 0.001 && Math.abs(d.lat - h.lat) < 0.001)) continue;
+      dedup.push(h);
+      if (dedup.length >= 12) break;
+    }
+    searchItems = dedup;
+    searchActiveIdx = dedup.length > 0 ? 0 : -1;
+    renderSearchResults();
+  }
+
+  function renderSearchResults() {
+    if (searchItems.length === 0) {
+      searchResults.innerHTML = `<div class="search-empty">未找到匹配地点（可试站名、学校、医院或经纬度）</div>`;
+      searchResults.classList.remove("hidden");
+      return;
+    }
+    searchResults.innerHTML = searchItems
+      .map((it, idx) => {
+        const meta = PLACE_CAT_META[it.cat] || { label: "地标" };
+        const subHtml = it.sub ? `<span class="search-item-sub">${it.sub}</span>` : "";
+        return `<div class="search-item${idx === searchActiveIdx ? " active" : ""}" data-idx="${idx}">
+          <div class="search-item-main">
+            <span class="search-item-name">${it.name}</span>
+            ${subHtml}
+          </div>
+          <span class="search-cat cat-${it.cat}">${meta.label}</span>
+        </div>`;
+      })
+      .join("");
+    searchResults.classList.remove("hidden");
+    searchResults.querySelectorAll(".search-item").forEach((el) => {
+      el.onmousedown = (ev) => {
+        ev.preventDefault();
+        selectSearchItem(Number(el.dataset.idx));
+      };
+    });
+  }
+
+  function selectSearchItem(idx) {
+    const it = searchItems[idx];
+    if (!it) return;
+    document.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+    state.origin = { name: it.name, lon: it.lon, lat: it.lat };
+    searchInput.value = it.name;
+    searchClear.classList.remove("hidden");
+    searchResults.classList.add("hidden");
+    updateOriginMarker();
+    map.setView(gcjToMapLatLng(it.lon, it.lat), Math.max(map.getZoom(), 13));
+    runCompute(false);
+  }
+
+  if (searchInput) {
+    let sTimer = null;
+    searchInput.addEventListener("input", () => {
+      clearTimeout(sTimer);
+      sTimer = setTimeout(() => runPlaceSearch(searchInput.value), 60);
+    });
+    searchInput.addEventListener("focus", () => {
+      if (searchInput.value.trim()) runPlaceSearch(searchInput.value);
+    });
+    searchInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown" && searchItems.length) {
+        ev.preventDefault();
+        searchActiveIdx = (searchActiveIdx + 1) % searchItems.length;
+        renderSearchResults();
+      } else if (ev.key === "ArrowUp" && searchItems.length) {
+        ev.preventDefault();
+        searchActiveIdx = (searchActiveIdx - 1 + searchItems.length) % searchItems.length;
+        renderSearchResults();
+      } else if (ev.key === "Enter" && searchActiveIdx >= 0 && searchItems[searchActiveIdx]) {
+        ev.preventDefault();
+        selectSearchItem(searchActiveIdx);
+      } else if (ev.key === "Escape") {
+        searchResults.classList.add("hidden");
+      }
+    });
+    searchClear.onclick = () => {
+      searchInput.value = "";
+      searchClear.classList.add("hidden");
+      searchResults.classList.add("hidden");
+      searchItems = [];
+      searchActiveIdx = -1;
+      searchInput.focus();
+    };
+    document.addEventListener("click", (ev) => {
+      if (!ev.target.closest(".search-wrap")) {
+        searchResults.classList.add("hidden");
+      }
+    });
+  }
 
   document.getElementById("mobile-toggle").onclick = () => {
     document.getElementById("sidebar").classList.toggle("collapsed");

@@ -1,0 +1,130 @@
+{
+  "id": "changsha",
+  "name": "长沙市",
+  "shortName": "长沙",
+  "center": [
+    112.976,
+    28.194
+  ],
+  "zoom": 12,
+  "useGcj02": true,
+  "presets": [
+    {
+      "name": "五一广场",
+      "lon": 112.97629,
+      "lat": 28.19527
+    },
+    {
+      "name": "长沙火车站",
+      "lon": 113.01101,
+      "lat": 28.19399
+    },
+    {
+      "name": "长沙南站",
+      "lon": 113.065,
+      "lat": 28.1489
+    },
+    {
+      "name": "橘子洲",
+      "lon": 112.96234,
+      "lat": 28.19515
+    },
+    {
+      "name": "溁湾镇",
+      "lon": 112.95188,
+      "lat": 28.19773
+    },
+    {
+      "name": "黄花机场T1T2",
+      "lon": 113.21894,
+      "lat": 28.19087
+    },
+    {
+      "name": "梅溪湖东",
+      "lon": 112.90811,
+      "lat": 28.2014
+    }
+  ],
+  "lineConfig": {
+    "1": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#E60012"
+    },
+    "2": {
+      "headway": {
+        "peak": 180,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#00AFEC"
+    },
+    "3": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#ABCD03"
+    },
+    "4": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#920783"
+    },
+    "5": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#FFE200"
+    },
+    "6": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 50,
+      "dwellSec": 30,
+      "color": "#005BAC"
+    },
+    "_default": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#64748b"
+    }
+  },
+  "patternHeadwayOverride": {},
+  "stationTransferExtra": {
+    "五一广场": 90,
+    "溁湾镇": 60,
+    "长沙火车站": 60
+  },
+  "features": {
+    "suburban": false,
+    "maglev": false
+  }
+}

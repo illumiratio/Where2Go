@@ -1,0 +1,240 @@
+{
+  "id": "shenzhen",
+  "name": "深圳市",
+  "shortName": "深圳",
+  "center": [
+    114.057,
+    22.543
+  ],
+  "zoom": 12,
+  "useGcj02": true,
+  "presets": [
+    {
+      "name": "车公庙",
+      "lon": 114.0273,
+      "lat": 22.5364
+    },
+    {
+      "name": "福田",
+      "lon": 114.05313,
+      "lat": 22.54021
+    },
+    {
+      "name": "深圳北站",
+      "lon": 114.03039,
+      "lat": 22.61041
+    },
+    {
+      "name": "高新园",
+      "lon": 113.9532,
+      "lat": 22.5403
+    },
+    {
+      "name": "会展中心",
+      "lon": 114.06124,
+      "lat": 22.53462
+    },
+    {
+      "name": "岗厦北",
+      "lon": 114.0691,
+      "lat": 22.5398
+    },
+    {
+      "name": "老街",
+      "lon": 114.11594,
+      "lat": 22.54468
+    },
+    {
+      "name": "机场",
+      "lon": 113.81402,
+      "lat": 22.62346
+    }
+  ],
+  "lineConfig": {
+    "1": {
+      "headway": {
+        "peak": 150,
+        "offpeak": 270,
+        "weekend": 300
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#00AB39"
+    },
+    "2/8": {
+      "headway": {
+        "peak": 180,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#DB6D1C"
+    },
+    "3": {
+      "headway": {
+        "peak": 150,
+        "offpeak": 270,
+        "weekend": 300
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#00A2E1"
+    },
+    "4": {
+      "headway": {
+        "peak": 165,
+        "offpeak": 300,
+        "weekend": 330
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#DC241F"
+    },
+    "5": {
+      "headway": {
+        "peak": 165,
+        "offpeak": 300,
+        "weekend": 330
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#9950B2"
+    },
+    "6": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 54,
+      "dwellSec": 30,
+      "color": "#3ABCA8"
+    },
+    "6支": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 480,
+        "weekend": 480
+      },
+      "speedKmh": 58,
+      "dwellSec": 30,
+      "color": "#428D89"
+    },
+    "7": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#0035AD"
+    },
+    "9": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#846E74"
+    },
+    "10": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#F8779E"
+    },
+    "11": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 68,
+      "dwellSec": 32,
+      "color": "#6A1D44",
+      "special": "suburban"
+    },
+    "12": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#A192B2"
+    },
+    "13": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 54,
+      "dwellSec": 30,
+      "color": "#DE7C00"
+    },
+    "14": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 68,
+      "dwellSec": 32,
+      "color": "#F2C75C",
+      "special": "suburban"
+    },
+    "16": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#1E22AA"
+    },
+    "20": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 480,
+        "weekend": 480
+      },
+      "speedKmh": 65,
+      "dwellSec": 30,
+      "color": "#88DBDF"
+    },
+    "_default": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#64748b"
+    }
+  },
+  "patternHeadwayOverride": {},
+  "stationTransferExtra": {
+    "车公庙": 120,
+    "岗厦北": 90,
+    "福田": 90,
+    "深圳北站": 90,
+    "会展中心": 60,
+    "前海湾": 60
+  },
+  "features": {
+    "suburban": true,
+    "maglev": false
+  }
+}

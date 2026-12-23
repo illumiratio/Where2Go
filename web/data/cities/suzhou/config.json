@@ -1,0 +1,162 @@
+{
+  "id": "suzhou",
+  "name": "苏州市",
+  "shortName": "苏州",
+  "center": [
+    120.619,
+    31.309
+  ],
+  "zoom": 12,
+  "useGcj02": true,
+  "presets": [
+    {
+      "name": "乐桥",
+      "lon": 120.62233,
+      "lat": 31.30636
+    },
+    {
+      "name": "苏州火车站",
+      "lon": 120.61058,
+      "lat": 31.33077
+    },
+    {
+      "name": "东方之门",
+      "lon": 120.68024,
+      "lat": 31.31715
+    },
+    {
+      "name": "苏州北站",
+      "lon": 120.6442,
+      "lat": 31.4227
+    },
+    {
+      "name": "广济南路",
+      "lon": 120.6009,
+      "lat": 31.30403
+    },
+    {
+      "name": "星海广场",
+      "lon": 120.67086,
+      "lat": 31.3155
+    },
+    {
+      "name": "花桥",
+      "lon": 121.10448,
+      "lat": 31.29944
+    }
+  ],
+  "lineConfig": {
+    "1": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 45,
+      "dwellSec": 30,
+      "color": "#5CB439"
+    },
+    "2": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#E60000"
+    },
+    "3": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#F57B00"
+    },
+    "4": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#0072CE"
+    },
+    "5": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#E93CAC"
+    },
+    "6": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#3FB9E4"
+    },
+    "7": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#A77BCA"
+    },
+    "8": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#A09200"
+    },
+    "11": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 480,
+        "weekend": 480
+      },
+      "speedKmh": 58,
+      "dwellSec": 30,
+      "color": "#F1C6A6",
+      "special": "suburban"
+    },
+    "_default": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#64748b"
+    }
+  },
+  "patternHeadwayOverride": {},
+  "stationTransferExtra": {
+    "乐桥": 60,
+    "广济南路": 60,
+    "东方之门": 60,
+    "花桥": 180
+  },
+  "features": {
+    "suburban": true,
+    "maglev": false
+  }
+}

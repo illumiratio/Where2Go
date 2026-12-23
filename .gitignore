@@ -1,4 +1,8 @@
 data/raw/
+data/calibration/
+web/data/cities/*/*.bin
+dist/
+.env
 __pycache__/
 *.pyc
 .DS_Store

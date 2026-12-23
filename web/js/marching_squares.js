@@ -10,7 +10,7 @@
  *   每个 polygon 的 ring[0] 为外环，ring[1..] 为孔洞环。
  */
 (function (root) {
-  function extractContours(grid, cols, rows, x0, y0, cell, threshold) {
+  function extractContours(grid, cols, rows, x0, y0, cell, threshold, cellMask) {
     // 周围补一圈 Infinity，保证等值线一定闭合且不碰边界
     const W = cols + 2;
     const H = rows + 2;
@@ -18,15 +18,17 @@
       if (c <= 0 || r <= 0 || c > cols || r > rows) return Infinity;
       return grid[(r - 1) * cols + (c - 1)];
     };
+    const mval = (c, r) => {
+      if (!cellMask || c <= 0 || r <= 0 || c > cols || r > rows) return 0;
+      return cellMask[(r - 1) * cols + (c - 1)];
+    };
 
-    // 量化顶点键避免浮点误差导致的断环 (以格边长的 1/4096 为精度，坐标相对网格原点)
-    const Q = 1024;
     const vx = [];
     const vy = [];
     const edgeVert = new Map();
 
     // 边标识: 水平边 (c, r) 连接 (c, r)-(c+1, r)；垂直边 (c, r) 连接 (c, r)-(c, r+1)
-    function interpEdge(isHoriz, c, r, v1, v2) {
+    function interpEdge(isHoriz, c, r, v1, v2, m1, m2) {
       const key = (isHoriz ? 0 : 1) + r * 2 + c * 2 * (H + 2);
       const hit = edgeVert.get(key);
       if (hit !== undefined) return hit;
@@ -35,10 +37,10 @@
         const d = v2 - v1;
         t = Math.abs(d) > 1e-6 ? (threshold - v1) / d : 0.5;
       } else if (isFinite(v1)) {
-        // 内部可达、外部不可达 -> 取偏外侧一点，避免与边界紧贴
-        t = 0.55;
+        // 若另一侧是水域/飞行区掩膜 (m2===1)，紧贴陆地边缘收口，避免边界外溢进水里
+        t = m2 === 1 ? 0.15 : 0.5;
       } else if (isFinite(v2)) {
-        t = 0.45;
+        t = m1 === 1 ? 0.85 : 0.5;
       }
       if (t < 0.01) t = 0.01;
       if (t > 0.99) t = 0.99;
@@ -85,10 +87,10 @@
         const mask = b0 | b1 | b2 | b3;
         if (mask === 0 || mask === 15) continue;
 
-        const B = () => interpEdge(true, c, r, vbl, vbr);
-        const R = () => interpEdge(false, c + 1, r, vbr, vtr);
-        const T = () => interpEdge(true, c, r + 1, vtl, vtr);
-        const L = () => interpEdge(false, c, r, vbl, vtl);
+        const B = () => interpEdge(true, c, r, vbl, vbr, mval(c, r), mval(c + 1, r));
+        const R = () => interpEdge(false, c + 1, r, vbr, vtr, mval(c + 1, r), mval(c + 1, r + 1));
+        const T = () => interpEdge(true, c, r + 1, vtl, vtr, mval(c, r + 1), mval(c + 1, r + 1));
+        const L = () => interpEdge(false, c, r, vbl, vtl, mval(c, r), mval(c, r + 1));
 
         switch (mask) {
           case 1: addSeg(B(), L()); break;             // bl inside -> left of B->L is bl
@@ -160,9 +162,12 @@
     }
 
     // 计算带符号面积、包围盒，分离外环 (area > 0) 与孔洞 (area < 0)
+    // 过滤栅格噪声碎点：外环 < 0.02 km² (~5-6格@60m)、孔洞 < 0.015 km² (~4格@60m)
+    // (地铁远郊单站可达圈约 π*220² ≈ 0.15 km²，不会被误删)
     const outers = [];
     const holes = [];
-    const minArea = cell * cell * 0.08;
+    const minOuterArea = Math.max(cell * cell * 0.5, 20000);
+    const minHoleArea = Math.max(cell * cell * 0.5, 15000);
     for (const ring of rings) {
       let area = 0;
       let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
@@ -176,12 +181,13 @@
         if (ay > maxy) maxy = ay;
       }
       area *= 0.5;
-      if (Math.abs(area) < minArea) continue;
-      // 轻度简化共线冗余点
-      const simplified = simplifyRing(ring, cell * 0.03);
-      const item = { ring: simplified, area, minx, miny, maxx, maxy, holes: [] };
-      if (area > 0) outers.push(item);
-      else holes.push(item);
+      if (area > 0) {
+        if (area < minOuterArea) continue;
+        outers.push({ ring: simplifyRing(ring, cell * 0.03), area, minx, miny, maxx, maxy, holes: [] });
+      } else {
+        if (Math.abs(area) < minHoleArea) continue;
+        holes.push({ ring: simplifyRing(ring, cell * 0.03), area, minx, miny, maxx, maxy, holes: [] });
+      }
     }
 
     // 外环按面积从小到大排序，为每个孔洞找最小的包含外环

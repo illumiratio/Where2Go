@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Where2Go · 多城市等时圈</title>
   <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-  <link rel="stylesheet" href="./css/style.css?v=20261223c" />
+  <link rel="stylesheet" href="./css/style.css?v=20261223n" />
 </head>
 <body>
   <div id="map"></div>
@@ -30,7 +30,12 @@
         </div>
         <div class="card-title mt">
           <span>出发起点</span>
-          <span class="hint">点击地图切换</span>
+          <span class="hint">搜索或点击地图</span>
+        </div>
+        <div class="search-wrap">
+          <input id="place-search" class="search-input" type="text" placeholder="搜地铁站 / 大学 / 医院 / 商场 / 公园 / 经纬度..." autocomplete="off" />
+          <button id="place-search-clear" class="search-clear hidden" type="button" title="清空">×</button>
+          <div id="place-search-results" class="search-results hidden"></div>
         </div>
         <div id="preset-chips" class="chips"></div>
         <div class="coord-row">
@@ -68,6 +73,14 @@
           <button data-mode="bike-metro-walk" class="mode-btn">骑→地铁→步</button>
           <button data-mode="walk-metro-bike" class="mode-btn">步→地铁→骑</button>
           <button data-mode="bike-metro-bike" class="mode-btn">骑→地铁→骑</button>
+        </div>
+
+        <div class="card-title mt">
+          <span>图层着色</span>
+        </div>
+        <div class="seg-toggle" id="color-by-toggle">
+          <button data-colorby="time" class="seg-btn active">按到达时间</button>
+          <button data-colorby="mode" class="seg-btn">按到达方式</button>
         </div>
 
         <div class="card-title mt">
@@ -201,8 +214,12 @@
             <input type="range" data-param="metroExitSec" min="0" max="420" step="15" value="150" />
           </div>
           <div class="param-row">
-            <label>基础换乘步行 <span id="val-metroTransferSec">210s (3.5分)</span></label>
+            <label>跨线基础换乘步行 <span id="val-metroTransferSec">210s (3.5分)</span></label>
             <input type="range" data-param="metroTransferSec" min="60" max="480" step="15" value="210" />
+          </div>
+          <div class="param-row">
+            <label>同线支线换乘步行 <span id="val-sameLineTransferSec">60s (1.0分)</span></label>
+            <input type="range" data-param="sameLineTransferSec" min="0" max="240" step="15" value="60" />
           </div>
           <div class="param-row">
             <label>等车系数 (×间隔) <span id="val-headwayWaitFactor">0.50</span></label>
@@ -235,8 +252,9 @@
           <div class="param-row">
             <label>栅格精度</label>
             <select id="grid-cell-select" class="select compact">
-              <option value="80">精细 80m (较慢)</option>
-              <option value="120" selected>均衡 120m (推荐)</option>
+              <option value="60" selected>贴合岸线 60m (推荐)</option>
+              <option value="80">精细 80m</option>
+              <option value="120">均衡 120m</option>
               <option value="180">快速 180m</option>
             </select>
           </div>
@@ -253,8 +271,6 @@
             <span>显示可达地铁站点</span>
           </label>
         </div>
-
-        <button id="btn-apply" class="btn-primary mt">重新计算等时圈</button>
       </details>
 
       <!-- 底图与导出 -->
@@ -331,8 +347,8 @@
   </div>
 
   <script src="./vendor/leaflet/leaflet.js"></script>
-  <script src="./js/coords.js?v=20261223c"></script>
-  <script src="./js/metro_config.js?v=20261223c"></script>
-  <script src="./js/app.js?v=20261223c"></script>
+  <script src="./js/coords.js?v=20261223n"></script>
+  <script src="./js/metro_config.js?v=20261223n"></script>
+  <script src="./js/app.js?v=20261223n"></script>
 </body>
 </html>

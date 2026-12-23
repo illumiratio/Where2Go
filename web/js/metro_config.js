@@ -36,7 +36,8 @@
     // 地铁参数
     metroEntrySec: 180,    // 进站 (安检 + 闸机 + 步行至站台)
     metroExitSec: 150,     // 出站 (站台至出站口 + 出闸)
-    metroTransferSec: 210, // 基础站内换乘步行时间
+    metroTransferSec: 210, // 跨线基础站内换乘步行时间
+    sameLineTransferSec: 60, // 同线支线/大小交路换乘步行时间 (多为同站台或相邻站台换乘)
     useHubExtra: true,     // 是否叠加长通道/出站换乘站额外时间
     headwayWaitFactor: 0.5,// 平均候车 = 发车间隔 × 系数 (0.5 为随机到达期望值，调至 0.75~1.0 偏保守)
     trackFactor: 1.08,     // 直线距→实际轨道长度折算系数
@@ -44,7 +45,7 @@
     includeSuburban: true, // 是否包含市域线 / 机场线
     includeMaglev: false,  // 是否包含磁浮线 (默认关闭)
     // 栅格化
-    gridCellM: 120,        // 栅格边长 (米)
+    gridCellM: 60,         // 栅格边长 (米，与 mask.bin 1:1 对齐实现 0 溢水)
     offRoadRadiusM: 220,   // 离开道路后的外扩半径 (米)
     offRoadSpeedKmh: 4.0,  // 离路步行速度 (穿透小区/地块折减)
     edgeSampleStepM: 80,   // 沿路网边插值采样步长

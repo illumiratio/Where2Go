@@ -60,6 +60,96 @@
       "stations": 94,
       "patterns": 10,
       "graphMB": 3.58
+    },
+    {
+      "id": "changsha",
+      "name": "长沙市",
+      "shortName": "长沙",
+      "center": [
+        112.976,
+        28.194
+      ],
+      "zoom": 12,
+      "nodes": 133057,
+      "edges": 339652,
+      "stations": 148,
+      "patterns": 14,
+      "graphMB": 4.65
+    },
+    {
+      "id": "hangzhou",
+      "name": "杭州市",
+      "shortName": "杭州",
+      "center": [
+        120.163,
+        30.259
+      ],
+      "zoom": 12,
+      "nodes": 275359,
+      "edges": 699405,
+      "stations": 268,
+      "patterns": 32,
+      "graphMB": 9.6
+    },
+    {
+      "id": "suzhou",
+      "name": "苏州市",
+      "shortName": "苏州",
+      "center": [
+        120.619,
+        31.309
+      ],
+      "zoom": 12,
+      "nodes": 268485,
+      "edges": 688956,
+      "stations": 235,
+      "patterns": 24,
+      "graphMB": 9.42
+    },
+    {
+      "id": "nanjing",
+      "name": "南京市",
+      "shortName": "南京",
+      "center": [
+        118.784,
+        32.042
+      ],
+      "zoom": 12,
+      "nodes": 145182,
+      "edges": 364658,
+      "stations": 262,
+      "patterns": 30,
+      "graphMB": 5.02
+    },
+    {
+      "id": "guangzhou",
+      "name": "广州市",
+      "shortName": "广州",
+      "center": [
+        113.324,
+        23.129
+      ],
+      "zoom": 12,
+      "nodes": 538841,
+      "edges": 1400142,
+      "stations": 317,
+      "patterns": 75,
+      "graphMB": 19.07
+    },
+    {
+      "id": "shenzhen",
+      "name": "深圳市",
+      "shortName": "深圳",
+      "center": [
+        114.057,
+        22.543
+      ],
+      "zoom": 12,
+      "nodes": 275332,
+      "edges": 720521,
+      "stations": 351,
+      "patterns": 37,
+      "graphMB": 9.79
     }
   ]
 }

@@ -17,6 +17,7 @@ import argparse
 import json
 import math
 import os
+import re
 import struct
 import sys
 import time
@@ -36,6 +37,58 @@ from build_graph import make_converter  # noqa: E402
 
 SKIP_WATER = {"fountain", "pool", "swimming_pool", "reflecting_pool"}
 RESTRICTED_AERO = {"aerodrome", "runway", "taxiway", "apron", "helipad"}
+LINEAR_WATERWAYS = {"river"}
+DEFAULT_WATERWAY_WIDTH_M = 15.0
+
+
+def parse_width_m(raw, default_m=DEFAULT_WATERWAY_WIDTH_M):
+    if not raw:
+        return default_m
+    s = str(raw).lower().replace("m", "").strip()
+    m = re.search(r"(\d+(?:\.\d+)?)", s)
+    if not m:
+        return default_m
+    w = float(m.group(1))
+    return max(2.0, min(400.0, w))
+
+
+def rasterize_polyline(buf, cols, rows, x0, y0, cell, pts, width_m, val=1):
+    """连续线段栅格化：按步长采样并在半宽范围内标记，保证 15m 细小河道在 60m 栅格下不断裂。"""
+    half = width_m * 0.5
+    # 若河宽 <= 格边长，至少标记采样点所在格，确保河道连续无断口
+    pad_cells = int(math.ceil(half / cell)) if half > cell * 0.5 else 0
+    step = max(4.0, cell * 0.4)
+    for i in range(len(pts) - 1):
+        ax, ay = pts[i]
+        bx, by = pts[i + 1]
+        dx, dy = bx - ax, by - ay
+        seg_len = math.hypot(dx, dy)
+        if seg_len < 1e-3:
+            continue
+        n_steps = max(1, int(math.ceil(seg_len / step)))
+        for s in range(n_steps + 1):
+            frac = s / n_steps
+            px = ax + dx * frac
+            py = ay + dy * frac
+            c = int(math.floor((px - x0) / cell))
+            r = int(math.floor((py - y0) / cell))
+            if pad_cells == 0:
+                if 0 <= c < cols and 0 <= r < rows:
+                    buf[r * cols + c] = val
+            else:
+                for dr in range(-pad_cells, pad_cells + 1):
+                    rr = r + dr
+                    if rr < 0 or rr >= rows:
+                        continue
+                    cy = y0 + (rr + 0.5) * cell
+                    roff = rr * cols
+                    for dc in range(-pad_cells, pad_cells + 1):
+                        cc = c + dc
+                        if cc < 0 or cc >= cols:
+                            continue
+                        cx = x0 + (cc + 0.5) * cell
+                        if (cx - px) ** 2 + (cy - py) ** 2 <= half * half:
+                            buf[roff + cc] = val
 
 
 def read_graph_bounds(gpath):
@@ -109,15 +162,50 @@ def rasterize_polygon(buf, cols, rows, x0, y0, cell, rings, val):
 
 
 class MaskCollector(osmium.SimpleHandler):
-    def __init__(self, bbox, project):
+    def __init__(self, bbox, project, include_linear_water=False, default_ww_width=DEFAULT_WATERWAY_WIDTH_M):
         super().__init__()
         # 略微放宽 bbox 以捕获跨边大湖/大河
         self.lat0, self.lon0, self.lat1, self.lon1 = bbox[0] - 0.15, bbox[1] - 0.15, bbox[2] + 0.15, bbox[3] + 0.15
         self.project = project
+        self.include_linear_water = include_linear_water
+        self.default_ww_width = default_ww_width
         self.layer1_aero = []    # val = 1
         self.layer2_walk = []    # val = 2
         self.layer3_water = []   # val = 1
-        self.counts = {"aero_mil": 0, "walk_only": 0, "water": 0}
+        self.layer3_ww_lines = []  # (pts, width_m)
+        self.counts = {"aero_mil": 0, "walk_only": 0, "water": 0, "waterway_lines": 0, "waterway_with_width": 0}
+
+    def way(self, w):
+        if not self.include_linear_water:
+            return
+        t = w.tags
+        ww = t.get("waterway")
+        if ww not in LINEAR_WATERWAYS:
+            return
+        if t.get("tunnel") in ("yes", "culvert"):
+            return
+        layer = t.get("layer", "0")
+        try:
+            if int(float(layer.split(";")[0])) < 0:
+                return
+        except ValueError:
+            pass
+        pts = []
+        in_box = False
+        for n in w.nodes:
+            if not n.location.valid():
+                continue
+            if self.lat0 <= n.location.lat <= self.lat1 and self.lon0 <= n.location.lon <= self.lon1:
+                in_box = True
+            pts.append(self.project(n.location.lon, n.location.lat))
+        if not in_box or len(pts) < 2:
+            return
+        has_w = "width" in t
+        wm = parse_width_m(t.get("width"), self.default_ww_width)
+        self.layer3_ww_lines.append((pts, wm))
+        self.counts["waterway_lines"] += 1
+        if has_w:
+            self.counts["waterway_with_width"] += 1
 
     def area(self, a):
         t = a.tags
@@ -209,7 +297,7 @@ def encode_rle(buf):
     return runs
 
 
-def build_mask(cid, pbf_path, cell=60.0):
+def build_mask(cid, pbf_path, cell=60.0, include_linear_water=False, default_ww_width=DEFAULT_WATERWAY_WIDTH_M):
     spec = json.load(open(SPEC_PATH, encoding="utf-8"))
     city = spec["cities"][cid]
     cdir = os.path.join(CITIES_DIR, cid)
@@ -221,13 +309,13 @@ def build_mask(cid, pbf_path, cell=60.0):
     cols = int(math.ceil((max_x + 500 - x0) / cell))
     rows = int(math.ceil((max_y + 500 - y0) / cell))
 
-    print(f"[{cid}] mask grid: {cols}x{rows} @ {cell:.0f}m ({cols*rows/1e6:.2f}M cells), origin=({lon0:.3f},{lat0:.3f})", flush=True)
-    project = make_converter(city.get("useGcj02", True), lon0, lat0)
+    print(f"[{cid}] mask grid: {cols}x{rows} @ {cell:.0f}m ({cols*rows/1e6:.2f}M cells), origin=({lon0:.3f},{lat0:.3f}), linear_ww={include_linear_water}(def={default_ww_width}m)", flush=True)
+    project = make_converter(city.get("useGcj02", True), lon0, lat0, force_gcj=city.get("forceGcj02", False))
 
     t0 = time.time()
-    mc = MaskCollector(city["bbox"], project)
+    mc = MaskCollector(city["bbox"], project, include_linear_water=include_linear_water, default_ww_width=default_ww_width)
     mc.apply_file(pbf_path, locations=True, idx="flex_mem")
-    print(f"  collected polygons in {time.time()-t0:.1f}s: {mc.counts}", flush=True)
+    print(f"  collected polygons/lines in {time.time()-t0:.1f}s: {mc.counts}", flush=True)
 
     t1 = time.time()
     buf = bytearray(cols * rows)
@@ -237,6 +325,8 @@ def build_mask(cid, pbf_path, cell=60.0):
         rasterize_polygon(buf, cols, rows, x0, y0, cell, rings, 2)
     for rings in mc.layer3_water:
         rasterize_polygon(buf, cols, rows, x0, y0, cell, rings, 1)
+    for pts, wm in mc.layer3_ww_lines:
+        rasterize_polyline(buf, cols, rows, x0, y0, cell, pts, wm, 1)
 
     c1 = buf.count(1)
     c2 = buf.count(2)
@@ -260,8 +350,10 @@ def main():
     ap.add_argument("--city", required=True)
     ap.add_argument("--pbf", required=True)
     ap.add_argument("--cell", type=float, default=60.0)
+    ap.add_argument("--waterways", action="store_true", help="同时补提 waterway=river 线要素 (排除窄 canal、暗河与涵洞)")
+    ap.add_argument("--default-width", type=float, default=DEFAULT_WATERWAY_WIDTH_M, help="无 width 标签的线状河道默认宽度(m)")
     args = ap.parse_args()
-    build_mask(args.city, args.pbf, args.cell)
+    build_mask(args.city, args.pbf, args.cell, include_linear_water=args.waterways, default_ww_width=args.default_width)
 
 
 if __name__ == "__main__":

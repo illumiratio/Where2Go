@@ -1,0 +1,227 @@
+{
+  "id": "nanjing",
+  "name": "南京市",
+  "shortName": "南京",
+  "center": [
+    118.784,
+    32.042
+  ],
+  "zoom": 12,
+  "useGcj02": true,
+  "presets": [
+    {
+      "name": "新街口",
+      "lon": 118.7841,
+      "lat": 32.0419
+    },
+    {
+      "name": "南京站",
+      "lon": 118.798,
+      "lat": 32.0879
+    },
+    {
+      "name": "南京南站",
+      "lon": 118.79748,
+      "lat": 31.97059
+    },
+    {
+      "name": "夫子庙",
+      "lon": 118.79098,
+      "lat": 32.02386
+    },
+    {
+      "name": "鼓楼",
+      "lon": 118.7838,
+      "lat": 32.0589
+    },
+    {
+      "name": "元通",
+      "lon": 118.7219,
+      "lat": 31.9956
+    },
+    {
+      "name": "禄口机场",
+      "lon": 118.87369,
+      "lat": 31.73038
+    }
+  ],
+  "lineConfig": {
+    "1": {
+      "headway": {
+        "peak": 180,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#00A2DF"
+    },
+    "2": {
+      "headway": {
+        "peak": 195,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#C7003F"
+    },
+    "3": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 50,
+      "dwellSec": 30,
+      "color": "#009651"
+    },
+    "4": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 50,
+      "dwellSec": 30,
+      "color": "#A513C0"
+    },
+    "5": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#F2DA51"
+    },
+    "6": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 50,
+      "dwellSec": 30,
+      "color": "#4BBBB4"
+    },
+    "7": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#4A7729"
+    },
+    "10": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 50,
+      "dwellSec": 30,
+      "color": "#EAC384"
+    },
+    "S1": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 480,
+        "weekend": 540
+      },
+      "speedKmh": 65,
+      "dwellSec": 32,
+      "color": "#4BBBB4",
+      "special": "suburban"
+    },
+    "S2": {
+      "headway": {
+        "peak": 480,
+        "offpeak": 600,
+        "weekend": 600
+      },
+      "speedKmh": 68,
+      "dwellSec": 32,
+      "color": "#92282B",
+      "special": "suburban"
+    },
+    "S3": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 480,
+        "weekend": 540
+      },
+      "speedKmh": 62,
+      "dwellSec": 30,
+      "color": "#BA84AC",
+      "special": "suburban"
+    },
+    "S6": {
+      "headway": {
+        "peak": 480,
+        "offpeak": 600,
+        "weekend": 600
+      },
+      "speedKmh": 68,
+      "dwellSec": 32,
+      "color": "#B58BD7",
+      "special": "suburban"
+    },
+    "S7": {
+      "headway": {
+        "peak": 480,
+        "offpeak": 600,
+        "weekend": 600
+      },
+      "speedKmh": 68,
+      "dwellSec": 32,
+      "color": "#CA8687",
+      "special": "suburban"
+    },
+    "S8": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 480,
+        "weekend": 540
+      },
+      "speedKmh": 62,
+      "dwellSec": 30,
+      "color": "#ECA153",
+      "special": "suburban"
+    },
+    "S9": {
+      "headway": {
+        "peak": 900,
+        "offpeak": 1200,
+        "weekend": 1200
+      },
+      "speedKmh": 82,
+      "dwellSec": 35,
+      "color": "#F1BC1A",
+      "special": "suburban"
+    },
+    "_default": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#64748b"
+    }
+  },
+  "patternHeadwayOverride": {},
+  "stationTransferExtra": {
+    "新街口": 90,
+    "南京南站": 90,
+    "鸡鸣寺": 60
+  },
+  "features": {
+    "suburban": true,
+    "maglev": false
+  }
+}
