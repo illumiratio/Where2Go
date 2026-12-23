@@ -48,6 +48,7 @@
     offRoadRadiusM: 220,   // 离开道路后的外扩半径 (米)
     offRoadSpeedKmh: 4.0,  // 离路步行速度 (穿透小区/地块折减)
     edgeSampleStepM: 80,   // 沿路网边插值采样步长
+    useTerrainMask: true,  // 是否启用水域/飞行区/航站楼分类掩膜 (若该城市已生成 mask.bin)
   };
 
   const DEFAULT_LINE_CONFIG = {

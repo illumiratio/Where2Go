@@ -483,8 +483,40 @@
     return { stExit, stExitState, psDist, psPrev, psKind, stride };
   }
 
+  // 解析 W2M1 RLE 分类地形掩膜 (0=普通, 1=水域/飞行区/军事禁入, 2=航站楼/站厅/步行广场仅步行)
+  function parseMask(buffer) {
+    const dv = new DataView(buffer);
+    const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+    if (magic !== "W2M1") throw new Error("Invalid mask.bin magic: " + magic);
+    const cols = dv.getUint32(4, true);
+    const rows = dv.getUint32(8, true);
+    const cell = dv.getFloat32(12, true);
+    const x0 = dv.getFloat32(16, true);
+    const y0 = dv.getFloat32(20, true);
+    const numRuns = dv.getUint32(24, true);
+    const runs = new Uint32Array(buffer, 28, numRuns);
+    const data = new Uint8Array(cols * rows);
+    let pos = 0;
+    for (let i = 0; i < numRuns; i++) {
+      const code = runs[i];
+      const val = code & 3;
+      const cnt = code >>> 2;
+      if (val !== 0) data.fill(val, pos, pos + cnt);
+      pos += cnt;
+    }
+    return { cols, rows, cell, x0, y0, data };
+  }
+
+  function maskAt(mask, px, py) {
+    if (!mask) return 0;
+    const c = Math.floor((px - mask.x0) / mask.cell);
+    const r = Math.floor((py - mask.y0) / mask.cell);
+    if (c < 0 || c >= mask.cols || r < 0 || r >= mask.rows) return 0;
+    return mask.data[r * mask.cols + c];
+  }
+
   // ------------------------------------------------------------ 栅格化
-  function rasterize(graph, bestTime, maxTime, params) {
+  function rasterize(graph, bestTime, bestMode, maxTime, params, mask) {
     const N = graph.N;
     const gx = graph.x, gy = graph.y;
     const offsets = graph.offsets;
@@ -537,7 +569,22 @@
       }
     }
 
-    function splat(px, py, tp) {
+    const activeMask = (params.useTerrainMask !== false) ? mask : null;
+
+    // 预计算各栅格中心对应的掩膜值，避免 splat 内重复除算 (只算一次！)
+    let cellMask = null;
+    if (activeMask) {
+      cellMask = new Uint8Array(cols * rows);
+      for (let rr = 0; rr < rows; rr++) {
+        const py = minY + rr * cell;
+        const off = rr * cols;
+        for (let cc = 0; cc < cols; cc++) {
+          cellMask[off + cc] = maskAt(activeMask, minX + cc * cell, py);
+        }
+      }
+    }
+
+    function splat(px, py, tp, isBikeNode) {
       if (tp > maxTime) return;
       const c0 = Math.round((px - minX) / cell);
       const r0 = Math.round((py - minY) / cell);
@@ -545,9 +592,14 @@
         const cc = c0 + kdx[k];
         const rr = r0 + kdy[k];
         if (cc < 0 || cc >= cols || rr < 0 || rr >= rows) continue;
+        const idx = rr * cols + cc;
+        if (cellMask) {
+          const mv = cellMask[idx];
+          if (mv === 1) continue;               // 水域 / 飞行区 / 军事禁区：绝对禁止离路外扩
+          if (mv === 2 && isBikeNode) continue; // 航站楼 / 站厅 / 广场：禁止纯骑行或骑行末程涂入
+        }
         const cand = tp + kt[k];
         if (cand > maxTime) continue;
-        const idx = rr * cols + cc;
         if (cand < grid[idx]) grid[idx] = cand;
       }
     }
@@ -557,27 +609,32 @@
       const tu = bestTime[u];
       if (tu > maxTime) continue;
       const ux = gx[u], uy = gy[u];
-      splat(ux, uy, tu);
+      const mu = bestMode[u];
+      const uBike = mu === 1 || mu === 4 || mu === 5;
+      splat(ux, uy, tu, uBike);
       const eStart = offsets[u];
       const eEnd = offsets[u + 1];
       for (let e = eStart; e < eEnd; e++) {
         const v = target[e];
         const len = length[e];
-        if (len <= step || u > v && bestTime[v] <= maxTime) continue;
+        if (len <= step || (u > v && bestTime[v] <= maxTime)) continue;
         const nSteps = Math.floor(len / step);
         const vx = gx[v], vy = gy[v];
         const tv = bestTime[v];
+        const mv = bestMode[v];
+        const vBike = mv === 1 || mv === 4 || mv === 5;
         for (let s = 1; s < nSteps; s++) {
           const frac = s / nSteps;
           const sx = ux + (vx - ux) * frac;
           const sy = uy + (vy - uy) * frac;
           // 从两端按较保守速度向外扩散时间
           let ts = tu + (len * frac) / offMs;
+          let isBike = uBike;
           if (tv <= maxTime) {
             const ts2 = tv + (len * (1 - frac)) / offMs;
-            if (ts2 < ts) ts = ts2;
+            if (ts2 < ts) { ts = ts2; isBike = vBike; }
           }
-          splat(sx, sy, ts);
+          splat(sx, sy, ts, isBike);
         }
       }
     }
@@ -587,13 +644,54 @@
 
   // ------------------------------------------------------------ 主引擎类
   class IsochroneEngine {
-    constructor(graphBuffer, metro, cityConfig, metroSegments) {
+    constructor(graphBuffer, metro, cityConfig, metroSegments, maskBuffer) {
       this.graph = parseGraph(graphBuffer);
       this.metro = metro || { stations: [], patterns: [] };
       this.cityConfig = cityConfig || {};
       this.metroSegments = metroSegments || null;
+      this.mask = maskBuffer ? parseMask(maskBuffer) : null;
       this._transitCache = new Map();
       this.cache = null;
+    }
+
+    // 生成供地图叠加核对的低分辨率 RGBA 掩膜预览图 (仅在用户开启“预览地形掩膜”时调用)
+    buildMaskPreview(targetW = 900) {
+      if (!this.mask) return null;
+      const { cols, rows, cell, x0, y0, data } = this.mask;
+      const stride = Math.max(1, Math.ceil(Math.max(cols, rows) / targetW));
+      const ow = Math.ceil(cols / stride);
+      const oh = Math.ceil(rows / stride);
+      const rgba = new Uint8ClampedArray(ow * oh * 4);
+      for (let oy = 0; oy < oh; oy++) {
+        // Canvas row 0 为北侧 (y 最大)，与 mask row 0 (南侧) 翻转
+        const sy0 = rows - 1 - oy * stride;
+        for (let ox = 0; ox < ow; ox++) {
+          const sx0 = ox * stride;
+          let has1 = 0, has2 = 0;
+          for (let dy = 0; dy < stride; dy++) {
+            const r = sy0 - dy;
+            if (r < 0) break;
+            const roff = r * cols;
+            for (let dx = 0; dx < stride; dx++) {
+              const c = sx0 + dx;
+              if (c >= cols) break;
+              const v = data[roff + c];
+              if (v === 1) has1++;
+              else if (v === 2) has2++;
+            }
+          }
+          const pi = (oy * ow + ox) * 4;
+          if (has2 > 0) { // 航站楼/站厅优先可见 (橙色)
+            rgba[pi] = 245; rgba[pi + 1] = 158; rgba[pi + 2] = 11; rgba[pi + 3] = 165;
+          } else if (has1 > 0) { // 水域/飞行区 (深蓝)
+            rgba[pi] = 14; rgba[pi + 1] = 116; rgba[pi + 2] = 144; rgba[pi + 3] = 115;
+          }
+        }
+      }
+      const proj = this.graph.projector;
+      const [lonW, latS] = proj.unproject(x0, y0);
+      const [lonE, latN] = proj.unproject(x0 + cols * cell, y0 + rows * cell);
+      return { width: ow, height: oh, bounds: [[latS, lonW], [latN, lonE]], rgba: rgba.buffer };
     }
 
     _getTransit(params) {
@@ -758,9 +856,9 @@
         }
       }
 
-      // 阶段 4: 栅格化
+      // 阶段 4: 栅格化 (若加载了 mask.bin 且开关开启，则按 3 档分类抑制水域/飞行区外溢与骑行入航站楼)
       const tRast = Date.now();
-      const raster = rasterize(this.graph, bestTime, maxTime, params);
+      const raster = rasterize(this.graph, bestTime, bestMode, maxTime, params, this.mask);
       const computeMs = Date.now() - t0;
       const rasterMs = Date.now() - tRast;
 

@@ -51,6 +51,8 @@
   const isoGroup = L.layerGroup().addTo(map);
   const stationGroup = L.layerGroup().addTo(map);
   let tileLayer = null;
+  let maskOverlay = null;
+  let maskPreviewData = null;
   let originMarker = null;
   let probeMarker = null;
 
@@ -115,6 +117,7 @@
     if (prevWgs !== isWgsBasemap() || state.lastResult) {
       updateOriginMarker();
       if (state.lastResult) renderResult(state.lastResult, false);
+      if (maskOverlay && maskPreviewData) renderMaskOverlay(maskPreviewData);
     }
   }
 
@@ -148,7 +151,7 @@
   }
 
   // ------------------------------------------------------------ Worker 通信
-  const worker = new Worker("./js/worker.js?v=20261223b");
+  const worker = new Worker("./js/worker.js?v=20261223c");
   let reqSeq = 0;
   const pending = new Map();
 
@@ -173,6 +176,14 @@
       state.cityId = msg.cityId;
       state.cityConfig = msg.config;
       state.metroSegments = msg.metroSegments || null;
+      state.hasMask = !!msg.hasMask;
+      maskPreviewData = null;
+      if (maskOverlay) { map.removeLayer(maskOverlay); maskOverlay = null; }
+      document.getElementById("row-use-mask").classList.toggle("hidden", !state.hasMask);
+      document.getElementById("row-show-mask").classList.toggle("hidden", !state.hasMask);
+      if (state.hasMask && document.getElementById("chk-show-mask").checked) {
+        loadAndShowMaskOverlay();
+      }
       applyCityConfigToUI(msg.config, msg.stats);
       setStatus("ready", "就绪");
       toast(`已加载${msg.config.shortName}：${(msg.stats.nodes / 10000).toFixed(1)}万路口 · ${msg.stats.stations}座轨交站`, 2800);
@@ -606,6 +617,38 @@
   document.getElementById("chk-suburban").onchange = (ev) => { state.params.includeSuburban = ev.target.checked; runCompute(false); };
   document.getElementById("chk-maglev").onchange = (ev) => { state.params.includeMaglev = ev.target.checked; runCompute(false); };
   document.getElementById("grid-cell-select").onchange = (ev) => { state.params.gridCellM = Number(ev.target.value); runCompute(false); };
+  function renderMaskOverlay(data) {
+    if (maskOverlay) { map.removeLayer(maskOverlay); maskOverlay = null; }
+    if (!data) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = data.width;
+    canvas.height = data.height;
+    const ctx = canvas.getContext("2d");
+    const img = new ImageData(new Uint8ClampedArray(data.rgba), data.width, data.height);
+    ctx.putImageData(img, 0, 0);
+    const [[latS, lonW], [latN, lonE]] = data.bounds;
+    const sw = gcjToMapLatLng(lonW, latS);
+    const ne = gcjToMapLatLng(lonE, latN);
+    maskOverlay = L.imageOverlay(canvas.toDataURL("image/png"), [sw, ne], { opacity: 0.55, interactive: false }).addTo(map);
+  }
+
+  async function loadAndShowMaskOverlay() {
+    if (!state.ready || !state.hasMask) return;
+    if (!maskPreviewData) {
+      maskPreviewData = await callWorker("maskPreview", { width: 1000 });
+    }
+    if (maskPreviewData) renderMaskOverlay(maskPreviewData);
+  }
+
+  document.getElementById("chk-use-mask").onchange = (ev) => { state.params.useTerrainMask = ev.target.checked; runCompute(false); };
+  document.getElementById("chk-show-mask").onchange = (ev) => {
+    if (ev.target.checked) {
+      loadAndShowMaskOverlay();
+    } else if (maskOverlay) {
+      map.removeLayer(maskOverlay);
+      maskOverlay = null;
+    }
+  };
   document.getElementById("chk-stations").onchange = (ev) => {
     state.showStations = ev.target.checked;
     if (state.lastResult) renderResult(state.lastResult, false);
@@ -627,6 +670,7 @@
     document.getElementById("chk-hub-extra").checked = state.params.useHubExtra;
     document.getElementById("chk-suburban").checked = state.params.includeSuburban;
     document.getElementById("chk-maglev").checked = state.params.includeMaglev;
+    document.getElementById("chk-use-mask").checked = state.params.useTerrainMask;
     document.getElementById("grid-cell-select").value = String(state.params.gridCellM);
     refreshSignalExpectedLabels();
     runCompute(false);

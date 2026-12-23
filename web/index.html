@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Where2Go · 多城市等时圈</title>
   <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-  <link rel="stylesheet" href="./css/style.css?v=20261223b" />
+  <link rel="stylesheet" href="./css/style.css?v=20261223c" />
 </head>
 <body>
   <div id="map"></div>
@@ -240,6 +240,14 @@
               <option value="180">快速 180m</option>
             </select>
           </div>
+          <label id="row-use-mask" class="inline-check hidden">
+            <input id="chk-use-mask" type="checkbox" checked />
+            <span>启用水域/飞行区掩膜 (防外溢)</span>
+          </label>
+          <label id="row-show-mask" class="inline-check hidden">
+            <input id="chk-show-mask" type="checkbox" />
+            <span>预览掩膜图层 (蓝=禁入 / 橙=仅步行)</span>
+          </label>
           <label class="inline-check">
             <input id="chk-stations" type="checkbox" checked />
             <span>显示可达地铁站点</span>
@@ -323,8 +331,8 @@
   </div>
 
   <script src="./vendor/leaflet/leaflet.js"></script>
-  <script src="./js/coords.js?v=20261223b"></script>
-  <script src="./js/metro_config.js?v=20261223b"></script>
-  <script src="./js/app.js?v=20261223b"></script>
+  <script src="./js/coords.js?v=20261223c"></script>
+  <script src="./js/metro_config.js?v=20261223c"></script>
+  <script src="./js/app.js?v=20261223c"></script>
 </body>
 </html>
