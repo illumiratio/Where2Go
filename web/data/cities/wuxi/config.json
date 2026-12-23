@@ -1,0 +1,119 @@
+{
+  "id": "wuxi",
+  "name": "无锡市",
+  "shortName": "无锡",
+  "center": [
+    120.302,
+    31.575
+  ],
+  "zoom": 12,
+  "useGcj02": true,
+  "presets": [
+    {
+      "name": "三阳广场",
+      "lon": 120.2997,
+      "lat": 31.5764
+    },
+    {
+      "name": "无锡火车站",
+      "lon": 120.30634,
+      "lat": 31.58912
+    },
+    {
+      "name": "无锡东站",
+      "lon": 120.45945,
+      "lat": 31.59636
+    },
+    {
+      "name": "市民中心",
+      "lon": 120.30671,
+      "lat": 31.4915
+    },
+    {
+      "name": "太湖广场",
+      "lon": 120.30519,
+      "lat": 31.55489
+    },
+    {
+      "name": "江南大学",
+      "lon": 120.27864,
+      "lat": 31.48373
+    },
+    {
+      "name": "梅园开原寺",
+      "lon": 120.21938,
+      "lat": 31.55097
+    }
+  ],
+  "lineConfig": {
+    "1": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#F03B3F"
+    },
+    "2": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#00A43C"
+    },
+    "3": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#00A9E0"
+    },
+    "4": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#800080"
+    },
+    "S1": {
+      "headway": {
+        "peak": 480,
+        "offpeak": 600,
+        "weekend": 600
+      },
+      "speedKmh": 72,
+      "dwellSec": 35,
+      "color": "#EE2737",
+      "special": "suburban"
+    },
+    "_default": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#64748b"
+    }
+  },
+  "patternHeadwayOverride": {},
+  "stationTransferExtra": {
+    "三阳广场": 60
+  },
+  "features": {
+    "suburban": true,
+    "maglev": false
+  }
+}

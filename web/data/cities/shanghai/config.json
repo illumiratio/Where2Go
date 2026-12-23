@@ -1,0 +1,326 @@
+{
+  "id": "shanghai",
+  "name": "上海市",
+  "shortName": "上海",
+  "center": [
+    121.47,
+    31.23
+  ],
+  "zoom": 12,
+  "useGcj02": true,
+  "presets": [
+    {
+      "name": "人民广场",
+      "lon": 121.47519,
+      "lat": 31.23285
+    },
+    {
+      "name": "陆家嘴",
+      "lon": 121.50247,
+      "lat": 31.23653
+    },
+    {
+      "name": "徐家汇",
+      "lon": 121.4368,
+      "lat": 31.1955
+    },
+    {
+      "name": "静安寺",
+      "lon": 121.4461,
+      "lat": 31.2236
+    },
+    {
+      "name": "张江高科",
+      "lon": 121.5877,
+      "lat": 31.2018
+    },
+    {
+      "name": "虹桥火车站",
+      "lon": 121.31828,
+      "lat": 31.194
+    },
+    {
+      "name": "五角场",
+      "lon": 121.51446,
+      "lat": 31.29772
+    },
+    {
+      "name": "漕河泾",
+      "lon": 121.3976,
+      "lat": 31.1691
+    },
+    {
+      "name": "世纪大道",
+      "lon": 121.5272,
+      "lat": 31.2286
+    }
+  ],
+  "lineConfig": {
+    "1": {
+      "headway": {
+        "peak": 165,
+        "offpeak": 240,
+        "weekend": 300
+      },
+      "speedKmh": 46,
+      "dwellSec": 32,
+      "color": "#E4002B"
+    },
+    "2": {
+      "headway": {
+        "peak": 155,
+        "offpeak": 270,
+        "weekend": 300
+      },
+      "speedKmh": 48,
+      "dwellSec": 32,
+      "color": "#97D700"
+    },
+    "3": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 45,
+      "dwellSec": 30,
+      "color": "#FFD100"
+    },
+    "4": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 45,
+      "dwellSec": 30,
+      "color": "#5F259F"
+    },
+    "5": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 28,
+      "color": "#AC4FC6"
+    },
+    "6": {
+      "headway": {
+        "peak": 160,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 43,
+      "dwellSec": 28,
+      "color": "#D9017A"
+    },
+    "7": {
+      "headway": {
+        "peak": 180,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#FF6900"
+    },
+    "8": {
+      "headway": {
+        "peak": 150,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 45,
+      "dwellSec": 30,
+      "color": "#009FDF"
+    },
+    "9": {
+      "headway": {
+        "peak": 180,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#71C5E8"
+    },
+    "10": {
+      "headway": {
+        "peak": 155,
+        "offpeak": 300,
+        "weekend": 330
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#C1A7E2"
+    },
+    "11": {
+      "headway": {
+        "peak": 195,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 52,
+      "dwellSec": 30,
+      "color": "#76232F"
+    },
+    "12": {
+      "headway": {
+        "peak": 200,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 46,
+      "dwellSec": 28,
+      "color": "#007B5F"
+    },
+    "13": {
+      "headway": {
+        "peak": 200,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 46,
+      "dwellSec": 28,
+      "color": "#EF95CF"
+    },
+    "14": {
+      "headway": {
+        "peak": 195,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 48,
+      "dwellSec": 28,
+      "color": "#827A04"
+    },
+    "15": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 50,
+      "dwellSec": 28,
+      "color": "#BBA786"
+    },
+    "16": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 68,
+      "dwellSec": 32,
+      "color": "#2CD5C4",
+      "trackFactor": 1.07,
+      "regularOverrideIndependent": true
+    },
+    "17": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 58,
+      "dwellSec": 30,
+      "color": "#C09C83"
+    },
+    "18": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 48,
+      "dwellSec": 28,
+      "color": "#D6A461"
+    },
+    "浦江": {
+      "headway": {
+        "peak": 270,
+        "offpeak": 450,
+        "weekend": 480
+      },
+      "speedKmh": 38,
+      "dwellSec": 25,
+      "color": "#999999"
+    },
+    "市域机场线": {
+      "headway": {
+        "peak": 900,
+        "offpeak": 900,
+        "weekend": 900
+      },
+      "speedKmh": 120,
+      "dwellSec": 60,
+      "color": "#0057B8",
+      "trackFactor": 1.08,
+      "special": "suburban"
+    },
+    "金山铁路": {
+      "headway": {
+        "peak": 1800,
+        "offpeak": 2400,
+        "weekend": 2400
+      },
+      "speedKmh": 92,
+      "dwellSec": 60,
+      "color": "#444444",
+      "trackFactor": 1.06,
+      "special": "suburban"
+    },
+    "磁浮": {
+      "headway": {
+        "peak": 1200,
+        "offpeak": 1200,
+        "weekend": 1200
+      },
+      "speedKmh": 215,
+      "dwellSec": 0,
+      "color": "#009090",
+      "trackFactor": 1.04,
+      "special": "maglev"
+    },
+    "_default": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#64748b"
+    }
+  },
+  "patternHeadwayOverride": {
+    "大站车": {
+      "peak": 1800,
+      "offpeak": 2400,
+      "weekend": 2400
+    }
+  },
+  "stationTransferExtra": {
+    "南京西路": 360,
+    "上海火车站": 240,
+    "虹桥2号航站楼": 240,
+    "国家会展中心": 240,
+    "宜山路": 120,
+    "中山公园": 90,
+    "虹口足球场": 90,
+    "龙阳路": 90,
+    "曹杨路": 90,
+    "陕西南路": 60,
+    "静安寺": 60,
+    "世纪大道": 60,
+    "人民广场": 60,
+    "徐家汇": 60,
+    "上海南站": 60
+  },
+  "features": {
+    "suburban": true,
+    "maglev": true
+  }
+}

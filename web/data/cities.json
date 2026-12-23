@@ -1,0 +1,65 @@
+{
+  "defaultCity": "shanghai",
+  "cities": [
+    {
+      "id": "shanghai",
+      "name": "上海市",
+      "shortName": "上海",
+      "center": [
+        121.47,
+        31.23
+      ],
+      "zoom": 12,
+      "nodes": 332952,
+      "edges": 855667,
+      "stations": 424,
+      "patterns": 54,
+      "graphMB": 11.7
+    },
+    {
+      "id": "wuhan",
+      "name": "武汉市",
+      "shortName": "武汉",
+      "center": [
+        114.305,
+        30.593
+      ],
+      "zoom": 11,
+      "nodes": 237664,
+      "edges": 591942,
+      "stations": 298,
+      "patterns": 26,
+      "graphMB": 8.18
+    },
+    {
+      "id": "beijing",
+      "name": "北京市",
+      "shortName": "北京",
+      "center": [
+        116.397,
+        39.909
+      ],
+      "zoom": 11,
+      "nodes": 569958,
+      "edges": 1454497,
+      "stations": 405,
+      "patterns": 56,
+      "graphMB": 19.93
+    },
+    {
+      "id": "wuxi",
+      "name": "无锡市",
+      "shortName": "无锡",
+      "center": [
+        120.302,
+        31.575
+      ],
+      "zoom": 12,
+      "nodes": 101669,
+      "edges": 262328,
+      "stations": 94,
+      "patterns": 10,
+      "graphMB": 3.58
+    }
+  ]
+}

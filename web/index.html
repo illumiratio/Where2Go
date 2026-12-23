@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Where2Go · 上海多模式等时圈</title>
+  <title>Where2Go · 多城市等时圈</title>
   <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="./css/style.css" />
 </head>
@@ -15,23 +15,30 @@
   <aside id="sidebar" class="sidebar">
     <header class="sidebar-header">
       <div>
-        <h1>Where2Go <span class="badge">上海 v1</span></h1>
+        <h1>Where2Go <span id="city-badge" class="badge">多城市 v2</span></h1>
         <p class="subtitle">步行 · 共享单车 · 轨道交通 · 混搭等时圈</p>
       </div>
       <div id="engine-status" class="status-pill status-loading">加载中</div>
     </header>
 
     <div class="sidebar-body">
-      <!-- 起点 -->
+      <!-- 城市与起点 -->
       <section class="card">
         <div class="card-title">
+          <span>当前城市</span>
+          <select id="city-select" class="select compact" style="max-width: 170px;"></select>
+        </div>
+        <div class="card-title mt">
           <span>出发起点</span>
           <span class="hint">点击地图切换</span>
         </div>
         <div id="preset-chips" class="chips"></div>
         <div class="coord-row">
           <span id="origin-coord">GCJ-02: —</span>
-          <button id="btn-inspect" class="btn-small" title="开启后点击地图查看该点时间拆解 (也可随时右键点击)">探测路径</button>
+          <div style="display:flex;gap:4px;">
+            <button id="btn-metro-table" class="btn-small" title="查看当前城市各线路站间用时表">站间用时表</button>
+            <button id="btn-inspect" class="btn-small" title="开启后点击地图查看该点时间拆解 (也可随时右键点击)">探测路径</button>
+          </div>
         </div>
       </section>
 
@@ -133,7 +140,7 @@
           </div>
           <div class="param-row">
             <label>骑行速度 <span id="val-bikeSpeedKmh">13.5 km/h</span></label>
-            <input type="range" data-param="bikeSpeedKmh" min="8" max="20" step="0.5" value="13.5" />
+            <input type="range" data-param="bikeSpeedKmh" min="8" max="35" step="0.5" value="13.5" />
           </div>
           <div class="param-row">
             <label>找车/取车等待 <span id="val-bikePickupSec">90s (1.5分)</span></label>
@@ -169,15 +176,15 @@
           </div>
           <label class="inline-check">
             <input id="chk-hub-extra" type="checkbox" checked />
-            <span>叠加长通道/出站换乘站加时 (如南京西路/火车站)</span>
+            <span id="lbl-hub-extra">叠加长通道/出站换乘站加时</span>
           </label>
-          <label class="inline-check">
+          <label id="row-suburban" class="inline-check">
             <input id="chk-suburban" type="checkbox" checked />
-            <span>包含市域线 (机场联络线 / 金山铁路)</span>
+            <span>包含市域线 / 机场线</span>
           </label>
-          <label class="inline-check">
+          <label id="row-maglev" class="inline-check">
             <input id="chk-maglev" type="checkbox" />
-            <span>包含磁浮线 (龙阳路↔浦东机场)</span>
+            <span>包含磁浮线</span>
           </label>
         </div>
 
@@ -232,7 +239,7 @@
 
       <p class="footer-note">
         右键点击地图任意位置（或开启“探测路径”）可查看该点的最优方式与逐项耗时拆解。
-        路网与站点源自 OpenStreetMap（含信号灯与地铁出入口）；发车间隔按常态值配置于 <code>metro_config.js</code>。
+        路网与站点源自 OpenStreetMap；各城市发车间隔配置于 <code>data/cities/&lt;city&gt;/config.json</code>。
       </p>
     </div>
   </aside>
@@ -242,6 +249,40 @@
 
   <!-- 顶部提示条 -->
   <div id="toast" class="toast hidden"></div>
+
+  <!-- 地铁单线站间用时表弹窗 -->
+  <div id="metro-modal" class="modal hidden">
+    <div class="modal-backdrop" id="metro-modal-close-bg"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <strong id="metro-modal-title">单线站间用时表</strong>
+          <div id="metro-modal-meta" class="hint" style="margin-top:2px;"></div>
+        </div>
+        <button id="metro-modal-close" class="btn-small">关闭</button>
+      </div>
+      <div class="modal-toolbar">
+        <select id="metro-pattern-select" class="select"></select>
+        <button id="btn-export-metro-csv" class="btn-small primary">导出全城 CSV</button>
+      </div>
+      <div class="modal-table-wrap">
+        <table class="metro-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>区间</th>
+              <th>直线距</th>
+              <th>折算轨长</th>
+              <th>运行+停站</th>
+              <th>区间用时</th>
+              <th>累计</th>
+            </tr>
+          </thead>
+          <tbody id="metro-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 
   <script src="./vendor/leaflet/leaflet.js"></script>
   <script src="./js/coords.js"></script>

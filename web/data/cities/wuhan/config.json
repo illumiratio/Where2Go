@@ -1,0 +1,208 @@
+{
+  "id": "wuhan",
+  "name": "武汉市",
+  "shortName": "武汉",
+  "center": [
+    114.305,
+    30.593
+  ],
+  "zoom": 11,
+  "useGcj02": true,
+  "presets": [
+    {
+      "name": "江汉路",
+      "lon": 114.29195,
+      "lat": 30.57997
+    },
+    {
+      "name": "光谷广场",
+      "lon": 114.3976,
+      "lat": 30.5067
+    },
+    {
+      "name": "武汉站",
+      "lon": 114.4248,
+      "lat": 30.6075
+    },
+    {
+      "name": "汉口火车站",
+      "lon": 114.25504,
+      "lat": 30.61581
+    },
+    {
+      "name": "武昌火车站",
+      "lon": 114.31679,
+      "lat": 30.53076
+    },
+    {
+      "name": "街道口",
+      "lon": 114.3519,
+      "lat": 30.5269
+    },
+    {
+      "name": "中南路",
+      "lon": 114.33283,
+      "lat": 30.53748
+    },
+    {
+      "name": "楚河汉街",
+      "lon": 114.34136,
+      "lat": 30.55382
+    }
+  ],
+  "lineConfig": {
+    "1": {
+      "headway": {
+        "peak": 195,
+        "offpeak": 330,
+        "weekend": 360
+      },
+      "speedKmh": 42,
+      "dwellSec": 28,
+      "color": "#0067A1"
+    },
+    "2": {
+      "headway": {
+        "peak": 165,
+        "offpeak": 300,
+        "weekend": 330
+      },
+      "speedKmh": 48,
+      "dwellSec": 32,
+      "color": "#EC9CBB"
+    },
+    "3": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#D3B466"
+    },
+    "4": {
+      "headway": {
+        "peak": 210,
+        "offpeak": 360,
+        "weekend": 390
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#A6D30B"
+    },
+    "5": {
+      "headway": {
+        "peak": 225,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 46,
+      "dwellSec": 28,
+      "color": "#A43034"
+    },
+    "6": {
+      "headway": {
+        "peak": 225,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 46,
+      "dwellSec": 28,
+      "color": "#007128"
+    },
+    "7": {
+      "headway": {
+        "peak": 225,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 50,
+      "dwellSec": 30,
+      "color": "#EB7C16"
+    },
+    "8": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#9DABAA"
+    },
+    "11": {
+      "headway": {
+        "peak": 300,
+        "offpeak": 480,
+        "weekend": 480
+      },
+      "speedKmh": 58,
+      "dwellSec": 30,
+      "color": "#F6D300"
+    },
+    "12": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 390,
+        "weekend": 420
+      },
+      "speedKmh": 48,
+      "dwellSec": 30,
+      "color": "#00A3E9"
+    },
+    "16": {
+      "headway": {
+        "peak": 330,
+        "offpeak": 540,
+        "weekend": 540
+      },
+      "speedKmh": 65,
+      "dwellSec": 30,
+      "color": "#C24C6D"
+    },
+    "19": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 540,
+        "weekend": 540
+      },
+      "speedKmh": 72,
+      "dwellSec": 32,
+      "color": "#5AC1A7"
+    },
+    "21": {
+      "headway": {
+        "peak": 360,
+        "offpeak": 540,
+        "weekend": 540
+      },
+      "speedKmh": 56,
+      "dwellSec": 30,
+      "color": "#B2007B"
+    },
+    "_default": {
+      "headway": {
+        "peak": 240,
+        "offpeak": 420,
+        "weekend": 450
+      },
+      "speedKmh": 46,
+      "dwellSec": 30,
+      "color": "#64748b"
+    }
+  },
+  "patternHeadwayOverride": {},
+  "stationTransferExtra": {
+    "江汉路": 180,
+    "循礼门": 120,
+    "中南路": 60,
+    "洪山广场": 60,
+    "宏图大道": 90,
+    "武汉火车站": 90
+  },
+  "features": {
+    "suburban": false,
+    "maglev": false
+  }
+}

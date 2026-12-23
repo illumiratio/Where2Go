@@ -220,37 +220,53 @@
     return { dist, parent, pEdge, pSeed };
   }
 
-  // ------------------------------------------------------------ 地铁网络构建 (含干线合并频率)
-  function buildTransitPatterns(metro, params) {
+  // ------------------------------------------------------------ 地铁网络构建 (含干线合并频率，与城市配置解耦)
+  function getLineCfg(cityCfg, line) {
+    const lmap = (cityCfg && cityCfg.lineConfig) || {};
+    return lmap[line] || lmap._default || MetroCfg.DEFAULT_LINE_CONFIG;
+  }
+
+  function buildTransitPatterns(metro, cityCfg, params, metroSegments) {
     const period = params.period || "peak";
+    const overrides = (cityCfg && cityCfg.patternHeadwayOverride) || {};
     const patterns = [];
+    const segPatterns = (metroSegments && Array.isArray(metroSegments.patterns)) ? metroSegments.patterns : null;
 
     for (let i = 0; i < metro.patterns.length; i++) {
       const raw = metro.patterns[i];
-      const cfg = MetroCfg.LINE_CONFIG[raw.line];
+      const cfg = getLineCfg(cityCfg, raw.line);
       if (!cfg) continue;
       if (cfg.special === "suburban" && !params.includeSuburban) continue;
       if (cfg.special === "maglev" && !params.includeMaglev) continue;
 
       let baseHw = cfg.headway[period] || cfg.headway.offpeak;
       let isOverride = false;
-      for (const kw of Object.keys(MetroCfg.PATTERN_HEADWAY_OVERRIDE)) {
+      for (const kw of Object.keys(overrides)) {
         if (raw.name && raw.name.includes(kw)) {
-          baseHw = MetroCfg.PATTERN_HEADWAY_OVERRIDE[kw][period] || baseHw;
+          baseHw = overrides[kw][period] || baseHw;
           isOverride = true;
         }
       }
       // 常规交路按 share 计算单交路发车间隔；大站车等特殊覆盖直接使用自身发车间隔
-      // 16 号线常规普通车不应被大站车摊薄 share
-      const share = (raw.line === "16" && !isOverride) ? 1.0 : (raw.share || 1.0);
+      // 若线路声明 regularOverrideIndependent，常规普通车不被大站车摊薄 share
+      const share = (cfg.regularOverrideIndependent && !isOverride) ? 1.0 : (raw.share || 1.0);
       const effHw = isOverride ? baseHw : baseHw / Math.min(1.0, share);
-      const tf = cfg.trackFactor || params.trackFactor;
-      const speedMs = cfg.speedKmh / 3.6;
-      const dwell = cfg.dwellSec;
 
+      // 优先直接查预制站间用时表 (metro_segments.json)，若未提供或 trackFactor 被手动修改则现场算
       const segTime = new Float32Array(raw.dist.length);
-      for (let k = 0; k < raw.dist.length; k++) {
-        segTime[k] = (raw.dist[k] * tf) / speedMs + dwell;
+      const pre = segPatterns && segPatterns[i];
+      const usePre = pre && pre.segments && pre.segments.length === raw.dist.length && Math.abs((params.trackFactor || 1.08) - 1.08) < 1e-6;
+      if (usePre) {
+        for (let k = 0; k < raw.dist.length; k++) {
+          segTime[k] = pre.segments[k].totalSec;
+        }
+      } else {
+        const tf = cfg.trackFactor || params.trackFactor;
+        const speedMs = cfg.speedKmh / 3.6;
+        const dwell = cfg.dwellSec;
+        for (let k = 0; k < raw.dist.length; k++) {
+          segTime[k] = (raw.dist[k] * tf) / speedMs + dwell;
+        }
       }
 
       patterns.push({
@@ -268,12 +284,12 @@
       });
     }
 
-    // 检测同线路同向共线段 (如 1/5/10/11 号线大小交路或支线共线段)，生成合并频率的虚拟干线交路
-    const segFreq = new Map(); // "line|u|v" -> sum(share)
-    const segCfg = new Map();  // "line|u|v" -> { baseHw, color, segTime }
+    // 检测同线路同向共线段 (大小交路或支线共线段)，生成合并频率的虚拟干线交路
+    const segFreq = new Map();
+    const segCfg = new Map();
     for (const p of patterns) {
       if (p.isOverride) continue;
-      const cfg = MetroCfg.LINE_CONFIG[p.line];
+      const cfg = getLineCfg(cityCfg, p.line);
       const baseHw = cfg.headway[period] || cfg.headway.offpeak;
       for (let k = 0; k < p.stations.length - 1; k++) {
         const key = p.line + "|" + p.stations[k] + "|" + p.stations[k + 1];
@@ -354,8 +370,9 @@
   }
 
   // ------------------------------------------------------------ 频率型地铁 Dijkstra
-  function runMetroDijkstra(metro, transit, stationAccess, params, maxTime) {
+  function runMetroDijkstra(metro, transit, stationAccess, cityCfg, params, maxTime) {
     const S = metro.stations.length;
+    const hubExtras = (cityCfg && cityCfg.stationTransferExtra) || {};
     const T = Math.max(0, Math.min(6, params.maxTransfers | 0));
     const L = T + 1;
     const totalPS = transit.totalPS;
@@ -412,7 +429,7 @@
         }
         // 2. 允许在本站换乘其他线路
         if (tr < T) {
-          const extra = params.useHubExtra ? (MetroCfg.STATION_TRANSFER_EXTRA[metro.stations[curStation].name] || 0) : 0;
+          const extra = params.useHubExtra ? (hubExtras[metro.stations[curStation].name] || 0) : 0;
           const xferBase = params.metroTransferSec + extra;
           const nextBase = (tr + 1) * stride;
           const list = atStation[curStation];
@@ -554,10 +571,24 @@
 
   // ------------------------------------------------------------ 主引擎类
   class IsochroneEngine {
-    constructor(graphBuffer, metro) {
+    constructor(graphBuffer, metro, cityConfig, metroSegments) {
       this.graph = parseGraph(graphBuffer);
-      this.metro = metro;
+      this.metro = metro || { stations: [], patterns: [] };
+      this.cityConfig = cityConfig || {};
+      this.metroSegments = metroSegments || null;
+      this._transitCache = new Map();
       this.cache = null;
+    }
+
+    _getTransit(params) {
+      // 按 (时段, 是否含市域线, 是否含磁浮, 等车系数, 轨道折算系数) 缓存预处理后的交路与区间耗时表
+      const key = `${params.period}|${params.includeSuburban ? 1 : 0}|${params.includeMaglev ? 1 : 0}|${params.headwayWaitFactor}|${params.trackFactor}`;
+      let t = this._transitCache.get(key);
+      if (!t) {
+        t = buildTransitPatterns(this.metro, this.cityConfig, params, this.metroSegments);
+        this._transitCache.set(key, t);
+      }
+      return t;
     }
 
     compute(originLonGcj, originLatGcj, userParams) {
@@ -567,7 +598,7 @@
       const [ox, oy] = this.graph.projector.project(originLonGcj, originLatGcj);
       const snapped = snapNode(this.graph, ox, oy, 1500);
       if (!snapped) {
-        return { error: "起点附近 1.5km 内未找到可用路网，请在上海城区道路附近点击。" };
+        return { error: "起点附近 1.5km 内未找到可用路网，请在城市道路附近点击。" };
       }
 
       const mode = params.mode;
@@ -629,18 +660,34 @@
         return { arr, entNode, entRef };
       };
 
-      const transit = needAnyMetro ? buildTransitPatterns(this.metro, params) : null;
-      const stAccW = needWalkMetro ? computeStationAccess(walkAccess, 0) : null;
-      const stAccB = needBikeMetro ? computeStationAccess(bikeAccess, params.bikeParkSec) : null;
+      const transit = needAnyMetro && this.metro.patterns.length > 0
+        ? this._getTransit(params)
+        : null;
+      const stAccW = transit && needWalkMetro ? computeStationAccess(walkAccess, 0) : null;
+      const stAccB = transit && needBikeMetro ? computeStationAccess(bikeAccess, params.bikeParkSec) : null;
 
-      // 阶段 2 & 3: 地铁 + 末程出站搜索 (分别保留每种组合以便最优合并与路径拆解)
-      const results = {}; // code -> { roadRes, metroRes, stAcc, isBikeFirst, isBikeLast }
-      const runCombo = (code, stAcc, isBikeFirst, isBikeLast) => {
-        const metroRes = runMetroDijkstra(this.metro, transit, stAcc.arr, params, maxTime);
+      // 阶段 2: 地铁频率 Dijkstra（最多仅跑 2 次：步接驳 / 骑接驳）
+      const metroW = stAccW ? runMetroDijkstra(this.metro, transit, stAccW.arr, this.cityConfig, params, maxTime) : null;
+      const metroB = stAccB ? runMetroDijkstra(this.metro, transit, stAccB.arr, this.cityConfig, params, maxTime) : null;
+
+      // 阶段 3: 合并末程出站搜索（smart 模式下从 4 次路网搜索合并为 2 次：出站步行 / 出站骑行）
+      // egressGroups.walk 覆盖 code 2(步→铁→步) 与 code 3(骑→铁→步)
+      // egressGroups.bike 覆盖 code 4(步→铁→骑) 与 code 5(骑→铁→骑)
+      const egressGroups = {};
+      const runMergedEgress = (key, isBikeLast, allowFromW, allowFromB) => {
+        if (!transit || (!allowFromW && !allowFromB)) return;
+        const stBestExit = new Float32Array(S);
+        stBestExit.fill(Infinity);
+        const stWinner = new Uint8Array(S); // 0=walkFirst, 1=bikeFirst
         const seeds = [];
         for (let s = 0; s < S; s++) {
-          if (!isFinite(metroRes.stExit[s])) continue;
-          const base = metroRes.stExit[s] + params.metroExitSec + (isBikeLast ? params.bikePickupSec : 0);
+          const tw = allowFromW && metroW ? metroW.stExit[s] : Infinity;
+          const tb = allowFromB && metroB ? metroB.stExit[s] : Infinity;
+          const tMin = tw <= tb ? tw : tb;
+          if (!isFinite(tMin)) continue;
+          stBestExit[s] = tMin;
+          stWinner[s] = tw <= tb ? 0 : 1;
+          const base = tMin + params.metroExitSec + (isBikeLast ? params.bikePickupSec : 0);
           const ents = this.metro.stations[s].entrances;
           for (let i = 0; i < ents.length; i++) {
             const e = ents[i];
@@ -649,15 +696,13 @@
           }
         }
         const roadRes = runRoadDijkstra(this.graph, seeds, isBikeLast, params, maxTime, true);
-        results[code] = { roadRes, metroRes, stAcc, isBikeFirst, isBikeLast };
+        egressGroups[key] = { roadRes, stBestExit, stWinner, isBikeLast };
       };
 
-      if (allowWMW) runCombo(2, stAccW, false, false);
-      if (allowBMW) runCombo(3, stAccB, true, false);
-      if (allowWMB) runCombo(4, stAccW, false, true);
-      if (allowBMB) runCombo(5, stAccB, true, true);
+      runMergedEgress("walk", false, allowWMW, allowBMW);
+      runMergedEgress("bike", true, allowWMB, allowBMB);
 
-      // 合并所有启用模式
+      // 合并所有启用模式并记录每个路网节点的精确最优组合编码 (0..5)
       const bestTime = new Float32Array(N);
       bestTime.fill(Infinity);
       const bestMode = new Uint8Array(N);
@@ -673,8 +718,20 @@
       };
       if (allowWalkDirect) mergeDist(0, walkAccess.dist);
       if (allowBikeDirect) mergeDist(1, bikeAccess.dist);
-      for (const k of Object.keys(results)) {
-        mergeDist(Number(k), results[k].roadRes.dist);
+
+      for (const eg of Object.values(egressGroups)) {
+        const dist = eg.roadRes.dist;
+        const pSeed = eg.roadRes.pSeed;
+        const stWinner = eg.stWinner;
+        const baseCode = eg.isBikeLast ? 4 : 2;
+        for (let i = 0; i < N; i++) {
+          if (dist[i] < bestTime[i]) {
+            const s = pSeed[i];
+            if (s < 0) continue;
+            bestTime[i] = dist[i];
+            bestMode[i] = baseCode + stWinner[s];
+          }
+        }
       }
 
       // 统计可达模式分布与地铁站可达数
@@ -699,8 +756,12 @@
         maxTime,
         walkAccess,
         bikeAccess,
+        stAccW,
+        stAccB,
+        metroW,
+        metroB,
         transit,
-        results,
+        egressGroups,
         bestTime,
         bestMode,
         raster,
@@ -726,11 +787,9 @@
       const S = this.metro.stations.length;
       const out = [];
       for (let s = 0; s < S; s++) {
-        let best = Infinity;
-        for (const k of Object.keys(c.results)) {
-          const t = c.results[k].metroRes.stExit[s];
-          if (t < best) best = t;
-        }
+        const tw = c.metroW ? c.metroW.stExit[s] : Infinity;
+        const tb = c.metroB ? c.metroB.stExit[s] : Infinity;
+        const best = tw <= tb ? tw : tb;
         if (best <= thresholdSec) {
           const st = this.metro.stations[s];
           const [lon, lat] = this.graph.projector.unproject(st.x, st.y);
@@ -836,6 +895,7 @@
       }
       seq.reverse();
 
+      const hubExtras = (this.cityConfig && this.cityConfig.stationTransferExtra) || {};
       const legs = [];
       let curLeg = null;
       for (const item of seq) {
@@ -861,7 +921,7 @@
           curLeg.to = S[item.station].name;
         } else if (item.kind === 3) {
           const p = patterns[item.pi];
-          const extra = this.cache.params.useHubExtra ? (MetroCfg.STATION_TRANSFER_EXTRA[S[item.station].name] || 0) : 0;
+          const extra = this.cache.params.useHubExtra ? (hubExtras[S[item.station].name] || 0) : 0;
           curLeg = {
             line: p.line,
             name: p.name,
@@ -933,23 +993,27 @@
         return out;
       }
 
-      // 地铁混搭
-      const combo = c.results[code];
-      const egressRoad = this._traceRoad(combo.roadRes, v, combo.isBikeLast, c.params);
-      const alightSt = combo.roadRes.pSeed[v];
-      const metroTrace = this._traceMetro(combo.metroRes, alightSt);
+      // 地铁混搭 (从合并后的末程组 + 对应首程地铁结果精准回溯)
+      const isBikeLast = code === 4 || code === 5;
+      const isBikeFirst = code === 3 || code === 5;
+      const eg = c.egressGroups[isBikeLast ? "bike" : "walk"];
+      const metroRes = isBikeFirst ? c.metroB : c.metroW;
+      const stAcc = isBikeFirst ? c.stAccB : c.stAccW;
+      const egressRoad = this._traceRoad(eg.roadRes, v, isBikeLast, c.params);
+      const alightSt = eg.roadRes.pSeed[v];
+      const metroTrace = this._traceMetro(metroRes, alightSt);
       const boardStName = metroTrace.boardStation;
       const boardStId = this.metro.stations.findIndex((s) => s.name === boardStName);
-      const firstEntNode = boardStId >= 0 ? combo.stAcc.entNode[boardStId] : -1;
+      const firstEntNode = boardStId >= 0 ? stAcc.entNode[boardStId] : -1;
       const ingressRoad = firstEntNode >= 0
-        ? this._traceRoad(combo.isBikeFirst ? c.bikeAccess : c.walkAccess, firstEntNode, combo.isBikeFirst, c.params)
+        ? this._traceRoad(isBikeFirst ? c.bikeAccess : c.walkAccess, firstEntNode, isBikeFirst, c.params)
         : null;
 
       if (ingressRoad) {
-        const firstPickup = combo.isBikeFirst ? c.params.bikePickupSec : 0;
-        const firstPark = combo.isBikeFirst ? c.params.bikeParkSec : 0;
+        const firstPickup = isBikeFirst ? c.params.bikePickupSec : 0;
+        const firstPark = isBikeFirst ? c.params.bikeParkSec : 0;
         out.legs.push({
-          type: combo.isBikeFirst ? "bike" : "walk",
+          type: isBikeFirst ? "bike" : "walk",
           phase: "首程接驳",
           pickupSec: firstPickup,
           parkSec: firstPark,
@@ -963,13 +1027,13 @@
         exitSec: c.params.metroExitSec,
         ...metroTrace,
       });
-      const lastPickup = combo.isBikeLast ? c.params.bikePickupSec : 0;
-      const egressStartT = combo.metroRes.stExit[alightSt] + c.params.metroExitSec + lastPickup;
+      const lastPickup = isBikeLast ? c.params.bikePickupSec : 0;
+      const egressStartT = metroRes.stExit[alightSt] + c.params.metroExitSec + lastPickup;
       // 补上地铁口节点到最近路网节点的连接距离 (e.d)
       const entConn = this.metro.stations[alightSt].entrances.find((e) => e.node === egressRoad.startNode);
       const entConnD = entConn ? Math.round(entConn.d) : 0;
       out.legs.push({
-        type: combo.isBikeLast ? "bike" : "walk",
+        type: isBikeLast ? "bike" : "walk",
         phase: "末程疏散",
         pickupSec: lastPickup,
         durationSec: Math.max(0, Math.round(egressRoad.endTime - egressStartT)),

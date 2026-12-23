@@ -1,6 +1,6 @@
-/* Where2Go 前端交互控制 */
+/* Where2Go 多城市前端交互控制 */
 (function () {
-  const { DEFAULT_PARAMS, PRESET_ORIGINS, LINE_CONFIG } = window.W2GMetroConfig;
+  const { DEFAULT_PARAMS, DEFAULT_LINE_CONFIG } = window.W2GMetroConfig;
   const { gcj02ToWgs84, wgs84ToGcj02 } = window.W2GCoords;
 
   const MODE_META = {
@@ -12,9 +12,7 @@
     5: { label: "骑→地铁→骑", color: "#dc2626" },
   };
 
-  // 等时圈分级配色 (小圈醒目暖色 -> 大圈冷色)
-  function ringColor(minutes, maxMin) {
-    const r = Math.min(1, minutes / Math.max(15, maxMin));
+  function ringColor(minutes) {
     if (minutes <= 15) return { fill: "#ef4444", stroke: "#b91c1c" };
     if (minutes <= 30) return { fill: "#f59e0b", stroke: "#b45309" };
     if (minutes <= 45) return { fill: "#10b981", stroke: "#047857" };
@@ -23,9 +21,13 @@
     return { fill: "#8b5cf6", stroke: "#6d28d9" };
   }
 
-  // 全局状态 (起点内部统一存 GCJ-02，与路网/地铁/高德一致)
-  let state = {
-    origin: { ...PRESET_ORIGINS[0] },
+  // 全局状态 (起点内部统一存 GCJ-02)
+  const state = {
+    manifest: null,
+    cityId: null,
+    cityConfig: null,
+    metroSegments: null,
+    origin: { name: "—", lon: 121.47519, lat: 31.23285 },
     params: { ...DEFAULT_PARAMS },
     basemap: "amap_vec",
     inspectMode: false,
@@ -39,7 +41,7 @@
 
   // 初始化地图
   const map = L.map("map", {
-    center: [state.origin.lat, state.origin.lon],
+    center: [31.23, 121.47],
     zoom: 12,
     zoomControl: false,
   });
@@ -52,11 +54,9 @@
   let originMarker = null;
   let probeMarker = null;
 
-  // 当前底图是否为 WGS84
   function isWgsBasemap() {
     return state.basemap === "tdt_vec" || state.basemap === "carto_light";
   }
-
   function gcjToMapLatLng(lonGcj, latGcj) {
     if (isWgsBasemap()) {
       const [wlon, wlat] = gcj02ToWgs84(lonGcj, latGcj);
@@ -64,7 +64,6 @@
     }
     return [latGcj, lonGcj];
   }
-
   function mapLatLngToGcj(lat, lon) {
     if (isWgsBasemap()) {
       const [glon, glat] = wgs84ToGcj02(lon, lat);
@@ -77,8 +76,7 @@
     const prevWgs = isWgsBasemap();
     state.basemap = name;
     if (tileLayer) map.removeLayer(tileLayer);
-    const mapEl = document.getElementById("map");
-    mapEl.classList.toggle("amap-gray", name === "amap_gray");
+    document.getElementById("map").classList.toggle("amap-gray", name === "amap_gray");
     document.getElementById("tdt-key-row").classList.toggle("hidden", name !== "tdt_vec");
 
     if (name === "amap_vec" || name === "amap_gray") {
@@ -114,7 +112,6 @@
     tileLayer.addTo(map);
     if (tileLayer.bringToBack) tileLayer.bringToBack();
 
-    // 切换坐标系时重绘等时圈、起点与站点
     if (prevWgs !== isWgsBasemap() || state.lastResult) {
       updateOriginMarker();
       if (state.lastResult) renderResult(state.lastResult, false);
@@ -135,7 +132,6 @@
       `GCJ-02: ${state.origin.lon.toFixed(5)}, ${state.origin.lat.toFixed(5)}`;
   }
 
-  // ------------------------------------------------------------ Toast / Status
   let toastTimer = null;
   function toast(msg, ms = 2600) {
     const el = document.getElementById("toast");
@@ -174,10 +170,14 @@
     const p = pending.get(msg.id);
     if (msg.type === "ready") {
       state.ready = true;
+      state.cityId = msg.cityId;
+      state.cityConfig = msg.config;
+      state.metroSegments = msg.metroSegments || null;
+      applyCityConfigToUI(msg.config, msg.stats);
       setStatus("ready", "就绪");
-      toast(`已加载 ${(msg.stats.nodes / 10000).toFixed(1)}万路口 · ${msg.stats.stations}座地铁站`, 2800);
-      runCompute(true);
-      if (p) { pending.delete(msg.id); p.resolve(msg.stats); }
+      toast(`已加载${msg.config.shortName}：${(msg.stats.nodes / 10000).toFixed(1)}万路口 · ${msg.stats.stations}座轨交站`, 2800);
+      runCompute(false);
+      if (p) { pending.delete(msg.id); p.resolve(msg); }
       return;
     }
     if (msg.type === "error") {
@@ -192,7 +192,99 @@
     }
   };
 
-  worker.postMessage({ id: 0, type: "init" });
+  // ------------------------------------------------------------ 城市加载与切换
+  function applyCityConfigToUI(cfg, stats) {
+    document.getElementById("city-badge").textContent = cfg.shortName || cfg.name;
+    document.title = `Where2Go · ${cfg.shortName || cfg.name}等时圈`;
+
+    // 特性开关可见性
+    const feats = cfg.features || {};
+    document.getElementById("row-suburban").classList.toggle("hidden", !feats.suburban);
+    document.getElementById("row-maglev").classList.toggle("hidden", !feats.maglev);
+    const hubNames = Object.keys(cfg.stationTransferExtra || {}).slice(0, 2);
+    document.getElementById("lbl-hub-extra").textContent = hubNames.length
+      ? `叠加长通道/出站换乘站加时 (如${hubNames.join("/")})`
+      : "叠加长通道/出站换乘站加时";
+
+    // 重建预设起点
+    const chipsEl = document.getElementById("preset-chips");
+    chipsEl.innerHTML = "";
+    const presets = cfg.presets && cfg.presets.length ? cfg.presets : [{ name: "市中心", lon: cfg.center[0], lat: cfg.center[1] }];
+    presets.forEach((p, idx) => {
+      const b = document.createElement("button");
+      b.className = "chip" + (idx === 0 ? " active" : "");
+      b.textContent = p.name;
+      b.onclick = () => {
+        document.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+        b.classList.add("active");
+        state.origin = { ...p };
+        updateOriginMarker();
+        map.panTo(gcjToMapLatLng(p.lon, p.lat));
+        runCompute(false);
+      };
+      chipsEl.appendChild(b);
+    });
+
+    state.origin = { ...presets[0] };
+    updateOriginMarker();
+    map.setView(gcjToMapLatLng(presets[0].lon, presets[0].lat), cfg.zoom || 12);
+
+    // 清空上次探测点
+    if (probeMarker) {
+      map.removeLayer(probeMarker);
+      probeMarker = null;
+    }
+    if (!stats || stats.stations === 0) {
+      toast(`${cfg.shortName} 无轨交数据，仅步行/骑行有效`);
+    }
+  }
+
+  async function switchCity(cityId) {
+    if (!state.manifest) return;
+    const item = state.manifest.cities.find((c) => c.id === cityId);
+    if (!item) return;
+    state.ready = false;
+    state.lastResult = null;
+    state.cachedMaxMin = 0;
+    isoGroup.clearLayers();
+    stationGroup.clearLayers();
+    document.getElementById("map-legend").classList.add("hidden");
+    localStorage.setItem("w2g_city", cityId);
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set("city", cityId);
+      history.replaceState(null, "", u.toString());
+    } catch (_) {}
+    setStatus("loading", `切换${item.shortName}…`);
+    callWorker("loadCity", { cityId, label: `${item.shortName} (${item.graphMB} MB)` });
+  }
+
+  async function boot() {
+    try {
+      const res = await fetch("./data/cities.json");
+      if (!res.ok) throw new Error("未找到 data/cities.json，请先运行 build_graph.py");
+      const manifest = await res.json();
+      state.manifest = manifest;
+      const sel = document.getElementById("city-select");
+      sel.innerHTML = "";
+      manifest.cities.forEach((c) => {
+        const opt = document.createElement("option");
+        opt.value = c.id;
+        opt.textContent = `${c.shortName} (${c.stations}站 · ${c.graphMB}MB)`;
+        sel.appendChild(opt);
+      });
+      const qs = new URLSearchParams(location.search).get("city");
+      const saved = localStorage.getItem("w2g_city");
+      const validIds = new Set(manifest.cities.map((c) => c.id));
+      const initial = validIds.has(qs) ? qs : (validIds.has(saved) ? saved : manifest.defaultCity);
+      sel.value = initial;
+      sel.onchange = () => switchCity(sel.value);
+      switchCity(initial);
+    } catch (err) {
+      setStatus("error", "初始化失败");
+      toast(err.message || String(err), 6000);
+    }
+  }
 
   // ------------------------------------------------------------ 计算与渲染
   function activeContours() {
@@ -205,7 +297,7 @@
 
   async function runCompute(fit = false) {
     if (!state.ready) return;
-    const mySeq = ++state.computeSeq;
+    const seq = ++state.computeSeq;
     state.computing = true;
     setStatus("busy", "计算中…");
     document.getElementById("btn-apply").disabled = true;
@@ -221,6 +313,7 @@
         lat: state.origin.lat,
         params,
       });
+      if (seq !== state.computeSeq) return;
       if (res.error) {
         toast(res.error, 4000);
         setStatus("ready", "就绪");
@@ -252,16 +345,21 @@
     renderResult(state.lastResult, false);
   }
 
+  function formatLineLabel(l) {
+    return /^\d+$/.test(l) ? `${l}号线` : l;
+  }
+
   function renderResult(res, fit) {
     isoGroup.clearLayers();
     stationGroup.clearLayers();
 
     const maxMin = state.params.durationMin;
+    const lineCfgMap = (state.cityConfig && state.cityConfig.lineConfig) || {};
     let totalHoles = 0;
     const allBounds = [];
 
     for (const layer of res.layers) {
-      const { fill, stroke } = ringColor(layer.minutes, maxMin);
+      const { fill, stroke } = ringColor(layer.minutes);
       const multiLatLng = layer.polygons.map((poly) => {
         totalHoles += Math.max(0, poly.length - 1);
         return poly.map((ring) => ring.map(([lon, lat]) => gcjToMapLatLng(lon, lat)));
@@ -278,19 +376,18 @@
       allBounds.push(lyr.getBounds());
     }
 
-    // 地铁站覆盖层
     if (state.showStations && res.reachableStations) {
       for (const st of res.reachableStations) {
         const ll = gcjToMapLatLng(st.lon, st.lat);
-        const col = (LINE_CONFIG[st.lines[0]] && LINE_CONFIG[st.lines[0]].color) || "#334155";
+        const lc = lineCfgMap[st.lines[0]] || lineCfgMap._default || DEFAULT_LINE_CONFIG;
         const cm = L.circleMarker(ll, {
           radius: 3.5,
           color: "#fff",
           weight: 1,
-          fillColor: col,
+          fillColor: lc.color || "#334155",
           fillOpacity: 0.9,
         });
-        cm.bindTooltip(`<b>${st.name}</b> (${st.lines.map((l) => l.length <= 2 ? l + "号线" : l).join("/")}) · 约 ${st.min} 分钟`, {
+        cm.bindTooltip(`<b>${st.name}</b> (${st.lines.map(formatLineLabel).join("/")}) · 约 ${st.min} 分钟`, {
           direction: "top",
           offset: [0, -4],
         });
@@ -298,7 +395,6 @@
       }
     }
 
-    // 更新摘要卡
     const topLayer = res.layers.find((l) => l.minutes === maxMin) || res.layers[0];
     document.getElementById("compute-time").textContent =
       `计算 ${res.computeMs}ms (栅格 ${res.rasterMs}ms)`;
@@ -307,7 +403,6 @@
     document.getElementById("stat-grid").textContent =
       res.gridInfo ? `${res.gridInfo.cell}m / ${totalHoles}洞` : "—";
 
-    // 最优模式占比条
     const mc = res.modeCounts || {};
     const total = Object.values(mc).reduce((a, b) => a + b, 0);
     const bar = document.getElementById("mode-bar");
@@ -332,7 +427,6 @@
         });
     }
 
-    // 更新右下角图例
     const mapLeg = document.getElementById("map-legend");
     if (res.layers.length === 0) {
       mapLeg.classList.add("hidden");
@@ -343,7 +437,7 @@
         `<div class="legend-title">到达时间边界</div>` +
         asc
           .map((l) => {
-            const { fill, stroke } = ringColor(l.minutes, maxMin);
+            const { fill, stroke } = ringColor(l.minutes);
             return `<div class="legend-item"><span><i class="legend-swatch" style="background:${fill};border:1px solid ${stroke};opacity:0.75"></i>≤ ${l.minutes} 分钟</span><span>${l.areaKm2} km²</span></div>`;
           })
           .join("");
@@ -356,7 +450,7 @@
     }
   }
 
-  // ------------------------------------------------------------ 单点路径时间拆解
+  // ------------------------------------------------------------ 单点路径拆解
   async function inspectAt(lat, lng) {
     if (!state.ready || !state.lastResult) return;
     const [glon, glat] = mapLatLngToGcj(lat, lng);
@@ -387,7 +481,7 @@
     const fmtMetro = (l) => {
       const sub = l.legs
         .map((ml) => {
-          const lineName = ml.line.length <= 2 ? ml.line + "号线" : ml.line;
+          const lineName = formatLineLabel(ml.line);
           const xfer = ml.transferSec ? `换乘 ${(ml.transferSec / 60).toFixed(1)}分 + ` : "";
           return `<div><span class="line-tag" style="background:${ml.color}">${lineName}</span>${ml.from} → ${ml.to} (${ml.stops}站)
             <div class="explain-sub">${xfer}等车 ${(ml.waitSec / 60).toFixed(1)}分(间隔${(ml.headwaySec / 60).toFixed(1)}分) · 乘车 ${(ml.rideSec / 60).toFixed(1)}分</div></div>`;
@@ -422,24 +516,6 @@
   });
 
   // ------------------------------------------------------------ UI 绑定
-  // 预设起点
-  const chipsEl = document.getElementById("preset-chips");
-  PRESET_ORIGINS.forEach((p, idx) => {
-    const b = document.createElement("button");
-    b.className = "chip" + (idx === 0 ? " active" : "");
-    b.textContent = p.name;
-    b.onclick = () => {
-      document.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
-      b.classList.add("active");
-      state.origin = { ...p };
-      updateOriginMarker();
-      map.panTo(gcjToMapLatLng(p.lon, p.lat));
-      runCompute(false);
-    };
-    chipsEl.appendChild(b);
-  });
-
-  // 探测路径开关
   document.getElementById("btn-inspect").onclick = (ev) => {
     state.inspectMode = !state.inspectMode;
     ev.target.classList.toggle("active", state.inspectMode);
@@ -448,7 +524,6 @@
     toast(state.inspectMode ? "现在点击地图任意位置查看时间拆解" : "已切回点击设置起点模式");
   };
 
-  // 时长滑块
   const durSlider = document.getElementById("duration-slider");
   durSlider.oninput = () => {
     state.params.durationMin = Number(durSlider.value);
@@ -461,7 +536,6 @@
     updateDurationOnly();
   };
 
-  // 模式按钮
   document.querySelectorAll(".mode-btn").forEach((b) => {
     b.onclick = () => {
       document.querySelectorAll(".mode-btn").forEach((x) => x.classList.remove("active"));
@@ -471,13 +545,11 @@
     };
   });
 
-  // 时段
   document.getElementById("period-select").onchange = (ev) => {
     state.params.period = ev.target.value;
     runCompute(false);
   };
 
-  // 参数滑块数值显示
   const fmtVal = (k, v) => {
     if (["bikePickupSec", "metroEntrySec", "metroExitSec", "metroTransferSec"].includes(k)) {
       return `${v}s (${(v / 60).toFixed(1)}分)`;
@@ -515,10 +587,8 @@
   document.getElementById("btn-reset-params").onclick = (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
-    const keepMode = state.params.mode;
-    const keepPeriod = state.params.period;
-    const keepDur = state.params.durationMin;
-    state.params = { ...DEFAULT_PARAMS, mode: keepMode, period: keepPeriod, durationMin: keepDur };
+    const { mode, period, durationMin } = state.params;
+    state.params = { ...DEFAULT_PARAMS, mode, period, durationMin };
     document.querySelectorAll("[data-param]").forEach((el) => {
       const k = el.dataset.param;
       el.value = state.params[k];
@@ -533,7 +603,6 @@
     toast("已恢复默认参数");
   };
 
-  // 底图切换
   document.getElementById("basemap-select").onchange = (ev) => setBasemap(ev.target.value);
   document.getElementById("tdt-key-save").onclick = () => {
     const tk = document.getElementById("tdt-key-input").value.trim();
@@ -541,7 +610,6 @@
     setBasemap("tdt_vec");
   };
 
-  // 导出 GeoJSON (完整保留孔洞 MultiPolygon，无需重新请求接口)
   document.getElementById("btn-export").onclick = () => {
     if (!state.lastResult || !state.lastResult.layers.length) {
       toast("还没有可导出的等时圈");
@@ -553,6 +621,7 @@
     const features = state.lastResult.layers.map((l) => ({
       type: "Feature",
       properties: {
+        city: state.cityId,
         minutes: l.minutes,
         areaKm2: l.areaKm2,
         mode: state.params.mode,
@@ -575,18 +644,84 @@
     const blob = new Blob([JSON.stringify(fc)], { type: "application/geo+json;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `shanghai_isochrone_${state.params.mode}_${state.params.durationMin}m_${crs}.geojson`;
+    a.download = `${state.cityId}_isochrone_${state.params.mode}_${state.params.durationMin}m_${crs}.geojson`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast(`已导出 ${crs} 格式 GeoJSON（含孔洞）`);
   };
 
-  // 移动端折叠
+  // ------------------------------------------------------------ 单线站间用时表弹窗
+  const metroModal = document.getElementById("metro-modal");
+  const patternSelect = document.getElementById("metro-pattern-select");
+  const tableBody = document.getElementById("metro-table-body");
+
+  function renderMetroPattern(idx) {
+    const ms = state.metroSegments;
+    if (!ms || !ms.patterns || !ms.patterns[idx]) return;
+    const p = ms.patterns[idx];
+    const hw = p.headway || {};
+    document.getElementById("metro-modal-meta").textContent =
+      `全程 ${(p.totalDistM / 1000).toFixed(1)} km · 约 ${p.totalMin} 分 · 巡航 ${p.speedKmh} km/h · 折算 ×${p.trackFactor} · 停站 ${p.dwellSec}s · 单交路间隔 高峰${(hw.peak / 60).toFixed(1)}/平峰${(hw.offpeak / 60).toFixed(1)}/周末${(hw.weekend / 60).toFixed(1)} 分`;
+    tableBody.innerHTML = p.segments
+      .map((s, k) => `<tr>
+        <td>${k + 1}</td>
+        <td>${s.from} → ${s.to}</td>
+        <td>${s.distM} m</td>
+        <td>${s.trackM} m</td>
+        <td>${s.runSec}s + ${s.dwellSec}s</td>
+        <td><b>${s.totalSec}s</b> (${(s.totalSec / 60).toFixed(2)}分)</td>
+        <td>${s.cumMin} 分</td>
+      </tr>`)
+      .join("");
+  }
+
+  document.getElementById("btn-metro-table").onclick = () => {
+    const ms = state.metroSegments;
+    if (!ms || !ms.patterns || ms.patterns.length === 0) {
+      toast("当前城市暂无站间用时表数据");
+      return;
+    }
+    document.getElementById("metro-modal-title").textContent = `${ms.name} · 单线站间用时表`;
+    patternSelect.innerHTML = ms.patterns
+      .map((p, idx) => `<option value="${idx}">${p.name} (${p.segments.length}区间 · 约${p.totalMin}分)</option>`)
+      .join("");
+    patternSelect.onchange = () => renderMetroPattern(Number(patternSelect.value));
+    renderMetroPattern(0);
+    metroModal.classList.remove("hidden");
+  };
+
+  document.getElementById("metro-modal-close").onclick = () => metroModal.classList.add("hidden");
+  document.getElementById("metro-modal-close-bg").onclick = () => metroModal.classList.add("hidden");
+
+  document.getElementById("btn-export-metro-csv").onclick = () => {
+    const ms = state.metroSegments;
+    if (!ms || !ms.patterns) return;
+    const rows = [["线路", "交路", "序号", "起点站", "终点站", "直线距(m)", "折算轨长(m)", "巡航速度(km/h)", "运行(s)", "停站(s)", "区间用时(s)", "累计(分)", "高峰间隔(分)", "平峰间隔(分)", "周末间隔(分)"]];
+    for (const p of ms.patterns) {
+      const hw = p.headway || {};
+      p.segments.forEach((s, k) => {
+        rows.push([
+          p.line, p.name, k + 1, s.from, s.to, s.distM, s.trackM, p.speedKmh,
+          s.runSec, s.dwellSec, s.totalSec, s.cumMin,
+          ((hw.peak || 0) / 60).toFixed(1), ((hw.offpeak || 0) / 60).toFixed(1), ((hw.weekend || 0) / 60).toFixed(1),
+        ]);
+      });
+    }
+    const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
+    const csv = "\uFEFF" + rows.map((r) => r.map(esc).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${state.cityId}_metro_segments.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(`已导出 ${state.cityId}_metro_segments.csv`);
+  };
+
   document.getElementById("mobile-toggle").onclick = () => {
     document.getElementById("sidebar").classList.toggle("collapsed");
   };
 
-  // 初始启动
   setBasemap("amap_vec");
-  updateOriginMarker();
+  boot();
 })();

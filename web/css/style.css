@@ -418,6 +418,74 @@ input[type="range"] {
 
 .amap-gray .leaflet-tile-pane { filter: grayscale(0.85) brightness(1.03) contrast(0.92); }
 
+/* 站间用时表弹窗 */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+}
+.modal-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(760px, 100%);
+  max-height: 82vh;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.modal-toolbar {
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.modal-table-wrap {
+  overflow-y: auto;
+  flex: 1;
+  padding: 0 16px 14px;
+}
+.metro-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.metro-table th, .metro-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #f1f5f9;
+  text-align: left;
+  white-space: nowrap;
+}
+.metro-table thead th {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+.metro-table tbody tr:hover { background: #f8fafc; }
+
 @media (max-width: 720px) {
   .mobile-toggle { display: block; }
   .sidebar {

@@ -1,28 +1,16 @@
-"""把 OSM 原始数据预处理成网页端使用的紧凑路网图与地铁网络。
+"""通用化路网与轨道交通预处理脚本 (从 OpenStreetMap 原始数据构建多城市二进制图)。
 
-输入: data/raw/roads_*.json, data/raw/metro.json   (由 fetch_osm.py 下载)
-输出: web/data/graph.bin, web/data/metro.json
-
-坐标约定:
-  * 边长 (米) 用 WGS84 计算 (真实距离)
-  * 节点坐标先转 GCJ-02 (与高德底图对齐)，再投影为"以上海为原点、按 cos(lat0) 缩放的 Web 墨卡托米"，
-    该平面内距离≈真实米 (误差 <0.3%)，且与 Leaflet 的墨卡托像素线性对应，栅格叠加无畸变。
-
-graph.bin 布局 (little-endian):
-  0  char[4]  magic 'W2G1'
-  4  uint32   N  节点数
-  8  uint32   M  有向边数
-  12 uint32   reserved
-  16 float64  lon0 (GCJ-02)
-  24 float64  lat0
-  32 float32[N] x
-     float32[N] y
-     uint32[N+1] offsets (CSR)
-     uint32[M] target
-     float32[M] length (m)
-     uint8[M]  flags: bit0 可步行; bit1-2 骑行方式(0禁止 1推行 2骑行); bit3 台阶;
-                      bit4-5 进入目标节点时的过街等待类型(0无 1红绿灯路口 2推断路口 3路段信号人行横道)
+用法:
+  python scripts/build_graph.py --city shanghai
+  python scripts/build_graph.py --city wuhan
+  python scripts/build_graph.py --all
+输出:
+  web/data/cities/<city_id>/graph.bin
+  web/data/cities/<city_id>/metro.json
+  web/data/cities/<city_id>/config.json
+  web/data/cities.json  (全局城市清单)
 """
+import argparse
 import glob
 import json
 import math
@@ -35,19 +23,18 @@ from array import array
 from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RAW = os.path.join(ROOT, "data", "raw")
-OUT = os.path.join(ROOT, "web", "data")
+SPEC_PATH = os.path.join(ROOT, "scripts", "cities_spec.json")
+RAW_ROOT = os.path.join(ROOT, "data", "raw")
+OUT_ROOT = os.path.join(ROOT, "web", "data")
+CITIES_OUT = os.path.join(OUT_ROOT, "cities")
 
-LON0, LAT0 = 121.47, 31.23  # 投影原点 (GCJ-02)
 R_EARTH = 6378137.0
-K0 = math.cos(math.radians(LAT0))
-
-MAX_EDGE_LEN = 200.0       # 收缩后单条边最长 (m)，保证栅格化时沿路采样足够密
-MIN_COMPONENT = 200        # 小于该节点数的孤立连通分量丢弃
-SIGNAL_CLUSTER_R = 40.0    # 同一路口的多个信号灯节点合并半径
-ZONE_R = 25.0              # 路口"区域"半径：区域内节点视为同一路口
-INFER_EXCLUDE_R = 60.0     # 推断信号路口：附近已有标注信号灯则不推断
-CROSSING_MERGE_R = 30.0    # 人行横道信号灯距路口信号灯小于此值时并入路口
+MAX_EDGE_LEN = 200.0
+MIN_COMPONENT = 200
+SIGNAL_CLUSTER_R = 40.0
+ZONE_R = 25.0
+INFER_EXCLUDE_R = 60.0
+CROSSING_MERGE_R = 30.0
 
 WALK_HIGHWAYS = {
     "trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link",
@@ -56,10 +43,23 @@ WALK_HIGHWAYS = {
 }
 FOOT_CLASS = {"footway", "path", "pedestrian", "steps", "cycleway", "corridor", "bridleway"}
 MAJOR = {"trunk", "primary", "secondary", "tertiary"}
-NO_VALUES = {"no", "private_no"}
+DEFAULT_KEEP_ZHAN = ("火车站", "东站", "西站", "南站", "北站", "武汉站", "松江站")
 
 
 # ---------------------------------------------------------------- 坐标工具
+def is_in_mainland_china(lon, lat):
+    # 粗略判断是否在中国大陆范围内 (港澳台及海外不做 GCJ-02 偏移)
+    if not (72.004 <= lon <= 137.8347 and 0.8293 <= lat <= 55.8271):
+        return False
+    if 113.8 <= lon <= 114.5 and 22.15 <= lat <= 22.55:  # 香港 (approx)
+        return False
+    if 113.5 <= lon <= 113.62 and 22.1 <= lat <= 22.22:  # 澳门 (approx)
+        return False
+    if 119.9 <= lon <= 122.1 and 21.8 <= lat <= 25.4:    # 台湾 (approx)
+        return False
+    return True
+
+
 def _tlat(x, y):
     r = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * math.sqrt(abs(x))
     r += (20.0 * math.sin(6.0 * x * math.pi) + 20.0 * math.sin(2.0 * x * math.pi)) * 2.0 / 3.0
@@ -76,25 +76,30 @@ def _tlng(x, y):
     return r
 
 
-def wgs2gcj(lon, lat):
-    a, ee = 6378245.0, 0.00669342162296594323
-    dlat = _tlat(lon - 105.0, lat - 35.0)
-    dlng = _tlng(lon - 105.0, lat - 35.0)
-    rad = lat / 180.0 * math.pi
-    magic = 1 - ee * math.sin(rad) ** 2
-    sm = math.sqrt(magic)
-    dlat = (dlat * 180.0) / ((a * (1 - ee)) / (magic * sm) * math.pi)
-    dlng = (dlng * 180.0) / (a / sm * math.cos(rad) * math.pi)
-    return lon + dlng, lat + dlat
+def make_converter(use_gcj, lon0, lat0):
+    k0 = math.cos(math.radians(lat0))
+    merc0 = math.log(math.tan(math.pi / 4 + math.radians(lat0) / 2))
 
+    def to_map_lonlat(lon, lat):
+        if not use_gcj or not is_in_mainland_china(lon, lat):
+            return lon, lat
+        a, ee = 6378245.0, 0.00669342162296594323
+        dlat = _tlat(lon - 105.0, lat - 35.0)
+        dlng = _tlng(lon - 105.0, lat - 35.0)
+        rad = lat / 180.0 * math.pi
+        magic = 1 - ee * math.sin(rad) ** 2
+        sm = math.sqrt(magic)
+        dlat = (dlat * 180.0) / ((a * (1 - ee)) / (magic * sm) * math.pi)
+        dlng = (dlng * 180.0) / (a / sm * math.cos(rad) * math.pi)
+        return lon + dlng, lat + dlat
 
-MERC0 = math.log(math.tan(math.pi / 4 + math.radians(LAT0) / 2))
+    def project(lon, lat):
+        gx, gy = to_map_lonlat(lon, lat)
+        x = R_EARTH * math.radians(gx - lon0) * k0
+        y = R_EARTH * (math.log(math.tan(math.pi / 4 + math.radians(gy) / 2)) - merc0) * k0
+        return x, y
 
-
-def project(lon_gcj, lat_gcj):
-    x = R_EARTH * math.radians(lon_gcj - LON0) * K0
-    y = R_EARTH * (math.log(math.tan(math.pi / 4 + math.radians(lat_gcj) / 2)) - MERC0) * K0
-    return x, y
+    return project
 
 
 def haversine(lon1, lat1, lon2, lat2):
@@ -105,8 +110,6 @@ def haversine(lon1, lat1, lon2, lat2):
 
 
 class Grid:
-    """简单的空间哈希，用于邻近查询 (平面米坐标)。"""
-
     def __init__(self, cell):
         self.cell = cell
         self.d = defaultdict(list)
@@ -145,7 +148,6 @@ class DSU:
 
 # ---------------------------------------------------------------- 路网
 def way_modes(t):
-    """返回 (walk, bike_fwd, bike_bwd, steps)；bike 取值 0禁止/1推行/2骑行。"""
     hw = t.get("highway")
     if hw not in WALK_HIGHWAYS or t.get("area") == "yes":
         return None
@@ -157,7 +159,6 @@ def way_modes(t):
             layer = int(float(layer.split(";")[0]))
         except ValueError:
             layer = 0
-        # 高架 / 隧道形式的快速路：行人与自行车无法通行
         if t.get("bridge") in ("yes", "viaduct") and layer >= 1:
             excluded = True
         if t.get("tunnel") in ("yes", "building_passage") or layer < 0:
@@ -170,7 +171,6 @@ def way_modes(t):
     if foot in ("yes", "designated", "permissive"):
         walk = True
 
-    # 骑行
     if hw in ("footway", "pedestrian", "path", "corridor", "bridleway", "steps"):
         ride = bic in ("yes", "designated", "permissive") and hw != "steps"
     else:
@@ -198,9 +198,12 @@ def way_modes(t):
     return walk, fwd, bwd, hw == "steps"
 
 
-def load_roads():
+def load_roads(raw_dir):
     ways, nodes = {}, {}
-    for f in sorted(glob.glob(os.path.join(RAW, "roads_*.json"))):
+    files = sorted(glob.glob(os.path.join(raw_dir, "roads_*.json")))
+    if not files:
+        raise FileNotFoundError(f"未找到路网原始文件: {raw_dir}/roads_*.json")
+    for f in files:
         with open(f, encoding="utf-8") as fh:
             d = json.load(fh)
         for e in d["elements"]:
@@ -211,10 +214,11 @@ def load_roads():
     return ways, nodes
 
 
-def build_roads():
+def build_roads(city, raw_dir, out_dir, project):
     t0 = time.time()
-    ways, nodes = load_roads()
-    print(f"loaded {len(ways)} ways, {len(nodes)} nodes in {time.time() - t0:.0f}s")
+    lon0, lat0 = city["center"]
+    ways, nodes = load_roads(raw_dir)
+    print(f"  loaded {len(ways):,} ways, {len(nodes):,} nodes in {time.time() - t0:.1f}s")
 
     use = defaultdict(int)
     good_ways = []
@@ -233,8 +237,7 @@ def build_roads():
         return nodes[n].get("tags", {})
 
     def is_junction_signal(n):
-        t = ntags(n)
-        return t.get("highway") == "traffic_signals"
+        return ntags(n).get("highway") == "traffic_signals"
 
     def is_crossing_signal(n):
         t = ntags(n)
@@ -242,7 +245,6 @@ def build_roads():
             t.get("crossing") == "traffic_signals" or t.get("crossing:signals") == "yes"
             or (t.get("highway") == "crossing" and t.get("crossing") == "controlled"))
 
-    # 选出图节点：端点、交叉点、信号灯节点
     keep = set()
     for w, m, nds in good_ways:
         for i, n in enumerate(nds):
@@ -258,15 +260,13 @@ def build_roads():
             i = len(xs)
             gid[n] = i
             nd = nodes[n]
-            gx, gy = wgs2gcj(nd["lon"], nd["lat"])
-            x, y = project(gx, gy)
+            x, y = project(nd["lon"], nd["lat"])
             xs.append(x)
             ys.append(y)
         return i
 
-    # 边 (u, v, len, flags_uv, flags_vu, footclass)
     edges = []
-    node_ways = defaultdict(set)  # 图节点 -> {(highway, name)}
+    node_ways = defaultdict(set)
     for w, (walk, bf, bb, steps), nds in good_ways:
         t = w.get("tags", {})
         hw = t.get("highway")
@@ -292,9 +292,7 @@ def build_roads():
                     node_ways[v].add((hw, name))
                 start, acc = n, 0.0
     N = len(xs)
-    print(f"graph nodes {N}, undirected edges {len(edges)}")
 
-    # 连通分量过滤
     dsu = DSU(N)
     for u, v, *_ in edges:
         dsu.union(u, v)
@@ -302,10 +300,7 @@ def build_roads():
     for i in range(N):
         size[dsu.find(i)] += 1
     alive = [size[dsu.find(i)] >= MIN_COMPONENT for i in range(N)]
-    print(f"components >= {MIN_COMPONENT}: {sum(1 for r, s in size.items() if s >= MIN_COMPONENT)}, "
-          f"nodes kept {sum(alive)}")
 
-    # 信号灯路口区域
     osm_of = {i: n for n, i in gid.items()}
     grid = Grid(50.0)
     for i in range(N):
@@ -359,13 +354,12 @@ def build_roads():
             if r not in cid:
                 cid[r] = len(zone_type)
                 zone_type.append(ztype)
-        # 区域内的图节点 (取最近信号节点所属区域)
         best = {}
         for n in sig_nodes:
             z = cid[d.find(idx[n])]
             for dist, m in grid.query(xs[n], ys[n], ZONE_R):
                 if zone[m] >= 0 and zone_type[zone[m]] != ztype:
-                    continue  # 不覆盖已有的其他类型区域
+                    continue
                 if m not in best or dist < best[m][0]:
                     best[m] = (dist, z)
         for m, (_, z) in best.items():
@@ -373,10 +367,8 @@ def build_roads():
 
     make_zones(tagged, 1)
     make_zones(inferred, 2)
-    print(f"signal zones: tagged {zone_type.count(1)} (junction sig nodes {len(junction_sig)}, "
-          f"merged crossings {len(merged_cross)}), inferred {zone_type.count(2)}, midblock crossings {len(midblock)}")
+    print(f"  signal zones: tagged={zone_type.count(1)}, inferred={zone_type.count(2)}, midblock={len(midblock)}")
 
-    # 重新编号 (仅保留活节点)
     newid = array("i", [-1]) * N
     k = 0
     for i in range(N):
@@ -414,77 +406,133 @@ def build_roads():
             flags.append(f)
         offsets.append(len(tgt))
     M = len(tgt)
-    print(f"final graph: N={N2} M={M}")
 
-    os.makedirs(OUT, exist_ok=True)
-    with open(os.path.join(OUT, "graph.bin"), "wb") as f:
+    os.makedirs(out_dir, exist_ok=True)
+    gpath = os.path.join(out_dir, "graph.bin")
+    with open(gpath, "wb") as f:
         f.write(b"W2G1")
         f.write(struct.pack("<III", N2, M, 0))
-        f.write(struct.pack("<dd", LON0, LAT0))
+        f.write(struct.pack("<dd", lon0, lat0))
         for arr in (X, Y, offsets, tgt, lens, flags):
             if sys.byteorder != "little":
                 arr.byteswap()
             arr.tofile(f)
-    print(f"wrote graph.bin ({os.path.getsize(os.path.join(OUT, 'graph.bin')) / 1e6:.1f} MB) "
-          f"in {time.time() - t0:.0f}s")
-    return X, Y
+    sz = os.path.getsize(gpath) / 1e6
+    print(f"  graph.bin: N={N2:,}, M={M:,}, {sz:.2f} MB in {time.time() - t0:.1f}s")
+    return X, Y, N2, M, round(sz, 2)
 
 
 # ---------------------------------------------------------------- 地铁
-def norm_name(s):
+def norm_name(s, keep_zhan):
     if not s:
         return ""
     s = re.sub(r"[（(].*?[)）]", "", s).strip()
     s = re.sub(r"\s+", "", s)
-    # 保留火车站、南站、松江站等自带“站”字的正式站名；其余去除末尾“站”
-    keep_zhan = ("火车站", "上海南站", "松江站", "西站", "东站", "北站")
     if s.endswith("站") and len(s) > 2 and not s.endswith(keep_zhan):
         s = s[:-1]
     return s
 
 
-def build_metro(X, Y):
-    with open(os.path.join(RAW, "metro.json"), encoding="utf-8") as fh:
+def infer_line_ref(tags, aliases):
+    raw_ref = (tags.get("ref") or "").strip()
+    if raw_ref in aliases:
+        return aliases[raw_ref]
+    if raw_ref:
+        return raw_ref
+    nm = tags.get("name") or ""
+    m = re.search(r"([\u4e00-\u9fa5A-Za-z0-9]+?)线", nm)
+    if m:
+        cand = m.group(1).replace("地铁", "").replace("轻轨", "").replace("磁悬浮", "").strip()
+        cand = re.sub(r"^(\d+)号$", r"\1", cand)
+        return aliases.get(cand, cand)
+    return ""
+
+
+def build_metro(city, raw_dir, out_dir, X, Y, project):
+    mpath = os.path.join(raw_dir, "metro.json")
+    if not os.path.exists(mpath):
+        out = {"stations": [], "patterns": []}
+        with open(os.path.join(out_dir, "metro.json"), "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+        return 0, 0
+
+    with open(mpath, encoding="utf-8") as fh:
         d = json.load(fh)
     els = d["elements"]
     nodes = {e["id"]: e for e in els if e["type"] == "node"}
     rels = [e for e in els if e["type"] == "relation"]
 
+    mf = city.get("metroFilter", {})
+    allowed_routes = set(mf.get("routes", ["subway", "light_rail", "monorail"]))
+    train_refs = set(mf.get("trainRefs", []))
+    exclude_nets = mf.get("excludeNetworks", [])
+    skip_rules = mf.get("skipPatterns", [])
+    skip_refs = set(mf.get("skipRefs", []))
+    aliases = mf.get("refAliases", {})
+    require_net = mf.get("requireNetwork", False)
+    keep_zhan = tuple(city.get("keepZhanSuffix", DEFAULT_KEEP_ZHAN))
+    merge_m = city.get("stationMergeM", 850)
+
     def include(t):
         r = t.get("route")
-        if r in ("subway", "light_rail", "monorail"):
-            return "机场旅客捷运" not in (t.get("network") or "")
+        net = t.get("network") or ""
+        if any(ex in net for ex in exclude_nets):
+            return False
+        if r in allowed_routes:
+            if require_net and not net:
+                return False
+            return True
         if r == "train":
-            return t.get("ref") in ("市域机场线", "金山铁路")
+            return (t.get("ref") in train_refs) or any(tr in (t.get("name") or "") for tr in train_refs)
         return False
 
-    station_nodes = [n for n in nodes.values()
-                     if n.get("tags", {}).get("railway") == "station" or n.get("tags", {}).get("public_transport") == "station"]
+    station_nodes = [
+        n for n in nodes.values()
+        if n.get("tags", {}).get("railway") == "station" or n.get("tags", {}).get("public_transport") == "station"
+    ]
     sgrid = Grid(100.0)
     for n in station_nodes:
-        gx, gy = wgs2gcj(n["lon"], n["lat"])
-        x, y = project(gx, gy)
+        x, y = project(n["lon"], n["lat"])
         sgrid.add(x, y, n)
 
     def stop_name(n):
         t = n.get("tags", {})
-        nm = norm_name(t.get("name:zh") or t.get("name"))
+        nm = norm_name(t.get("name:zh") or t.get("name"), keep_zhan)
         if nm:
             return nm
-        gx, gy = wgs2gcj(n["lon"], n["lat"])
-        x, y = project(gx, gy)
+        x, y = project(n["lon"], n["lat"])
         c = sorted(sgrid.query(x, y, 300), key=lambda z: z[0])
         for _, s in c:
-            nm = norm_name(s.get("tags", {}).get("name"))
+            nm = norm_name(s.get("tags", {}).get("name"), keep_zhan)
             if nm:
                 return nm
         return ""
 
     patterns = []
+    lcfg = city.get("lineConfig", {})
     for r in rels:
         t = r.get("tags", {})
         if not include(t):
             continue
+        raw_ref = (t.get("ref") or "").strip()
+        if raw_ref in skip_refs:
+            print(f"  skip ref={raw_ref}: {t.get('name')}")
+            continue
+        line = infer_line_ref(t, aliases)
+        if not line or line in skip_refs:
+            continue
+        nm_full = t.get("name") or ""
+        skip = False
+        for rule in skip_rules:
+            ln_match = ("line" not in rule) or (rule["line"] == line)
+            nm_match = ("nameContains" not in rule) or (rule["nameContains"] in nm_full)
+            if ln_match and nm_match:
+                skip = True
+                break
+        if skip:
+            print(f"  skip pattern: {nm_full}")
+            continue
+
         stops = []
         for m in r["members"]:
             if m["type"] != "node" or m["role"] not in ("stop", "stop_entry_only", "stop_exit_only"):
@@ -494,26 +542,17 @@ def build_metro(X, Y):
                 continue
             nm = stop_name(n)
             if not nm:
-                print("  warn: unnamed stop", m["ref"], t.get("name"))
                 continue
             if stops and stops[-1][0] == nm:
                 continue
             stops.append((nm, n["lon"], n["lat"]))
         if len(stops) < 2:
             continue
-        # 跳过 16 号线直达车 (班次极少且 OSM 有错，不代表常态)
-        if t.get("ref") == "16" and "直达" in (t.get("name") or ""):
-            print(f"  skip pattern: {t.get('name')} ({len(stops)} stops)")
-            continue
-        colour = t.get("colour")
-        if not colour and t.get("ref") == "市域机场线":
-            colour = "#0057B8"
-        patterns.append({"osm": r["id"], "line": t.get("ref"), "name": t.get("name"),
-                         "colour": colour, "stops": stops})
-    print(f"metro patterns: {len(patterns)}")
+        colour = t.get("colour") or (lcfg.get(line) or {}).get("color") or (lcfg.get("_default") or {}).get("color") or "#64748b"
+        patterns.append({"osm": r["id"], "line": line, "name": nm_full or f"{line}号线", "colour": colour, "stops": stops})
 
-    # 站点合并：同名且相距 < 950 m 视为同一车站 (如国家会展中心 2/17 换乘，可站内换乘)
-    stations = []  # {name, pts:[(lon,lat)]}
+    # 站点合并
+    stations = []
     by_name = defaultdict(list)
 
     def station_id(nm, lon, lat):
@@ -521,7 +560,7 @@ def build_metro(X, Y):
             s = stations[sid]
             clon = sum(p[0] for p in s["pts"]) / len(s["pts"])
             clat = sum(p[1] for p in s["pts"]) / len(s["pts"])
-            if haversine(clon, clat, lon, lat) < 950:
+            if haversine(clon, clat, lon, lat) < merge_m:
                 s["pts"].append((lon, lat))
                 return sid
         sid = len(stations)
@@ -531,21 +570,22 @@ def build_metro(X, Y):
 
     for p in patterns:
         p["sids"] = [station_id(nm, lon, lat) for nm, lon, lat in p["stops"]]
-        p["dist"] = [round(haversine(p["stops"][i][1], p["stops"][i][2], p["stops"][i + 1][1], p["stops"][i + 1][2]))
-                     for i in range(len(p["stops"]) - 1)]
+        p["dist"] = [
+            round(haversine(p["stops"][i][1], p["stops"][i][2], p["stops"][i + 1][1], p["stops"][i + 1][2]))
+            for i in range(len(p["stops"]) - 1)
+        ]
 
     for s in stations:
         lon = sum(q[0] for q in s["pts"]) / len(s["pts"])
         lat = sum(q[1] for q in s["pts"]) / len(s["pts"])
-        gx, gy = wgs2gcj(lon, lat)
-        s["x"], s["y"] = project(gx, gy)
+        s["x"], s["y"] = project(lon, lat)
         s["lines"] = set()
         s["entrances"] = []
     for p in patterns:
         for sid in p["sids"]:
             stations[sid]["lines"].add(p["line"])
 
-    # 方向分组 (共享同向站间区段的同线交路属于同一方向组)，用于默认分配列车比例
+    # 方向分组计算 share
     by_line = defaultdict(list)
     for k, p in enumerate(patterns):
         by_line[p["line"]].append(k)
@@ -563,7 +603,7 @@ def build_metro(X, Y):
             for k in g:
                 patterns[k]["share"] = round(1.0 / len(g), 4)
 
-    # 出入口 -> 车站
+    # 出入口挂接
     st_grid = Grid(200.0)
     for sid, s in enumerate(stations):
         st_grid.add(s["x"], s["y"], sid)
@@ -579,8 +619,7 @@ def build_metro(X, Y):
     for n in nodes.values():
         if n.get("tags", {}).get("railway") != "subway_entrance":
             continue
-        gx, gy = wgs2gcj(n["lon"], n["lat"])
-        x, y = project(gx, gy)
+        x, y = project(n["lon"], n["lat"])
         c = st_grid.query(x, y, 350)
         if not c:
             continue
@@ -591,6 +630,7 @@ def build_metro(X, Y):
         dist, ni = nr
         stations[sid]["entrances"].append({"node": ni, "d": round(dist, 1), "ref": n.get("tags", {}).get("ref", "")})
         n_ent += 1
+
     no_ent = 0
     for s in stations:
         if s["entrances"]:
@@ -599,20 +639,125 @@ def build_metro(X, Y):
         c = sorted(road_grid.query(s["x"], s["y"], 450.0))[:3]
         for dist, ni in c:
             s["entrances"].append({"node": ni, "d": round(dist, 1), "ref": "virtual"})
-    print(f"stations {len(stations)}, entrances linked {n_ent}, stations without entrance data {no_ent}")
 
+    print(f"  metro.json: stations={len(stations)}, patterns={len(patterns)}, entrances={n_ent}, virtual_only={no_ent}")
     out = {
-        "stations": [{"name": s["name"], "x": round(s["x"], 1), "y": round(s["y"], 1),
-                      "lines": sorted(s["lines"], key=lambda z: (len(z), z)), "entrances": s["entrances"]}
-                     for s in stations],
-        "patterns": [{"line": p["line"], "name": p["name"], "colour": p["colour"], "stations": p["sids"],
-                      "dist": p["dist"], "share": p["share"]} for p in patterns],
+        "stations": [
+            {
+                "name": s["name"],
+                "x": round(s["x"], 1),
+                "y": round(s["y"], 1),
+                "lines": sorted(s["lines"], key=lambda z: (len(z), z)),
+                "entrances": s["entrances"],
+            }
+            for s in stations
+        ],
+        "patterns": [
+            {
+                "line": p["line"],
+                "name": p["name"],
+                "colour": p["colour"],
+                "stations": p["sids"],
+                "dist": p["dist"],
+                "share": p["share"],
+            }
+            for p in patterns
+        ],
     }
-    with open(os.path.join(OUT, "metro.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(out_dir, "metro.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
-    print("wrote metro.json")
+    return len(stations), len(patterns)
+
+
+def write_city_config(city, out_dir):
+    cfg = {
+        "id": city["id"],
+        "name": city["name"],
+        "shortName": city["shortName"],
+        "center": city["center"],
+        "zoom": city.get("zoom", 11),
+        "useGcj02": city.get("useGcj02", True),
+        "presets": city.get("presets", []),
+        "lineConfig": city.get("lineConfig", {}),
+        "patternHeadwayOverride": city.get("patternHeadwayOverride", {}),
+        "stationTransferExtra": city.get("stationTransferExtra", {}),
+        "features": city.get("features", {"suburban": False, "maglev": False}),
+    }
+    with open(os.path.join(out_dir, "config.json"), "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+
+
+def update_manifest(spec):
+    manifest_path = os.path.join(OUT_ROOT, "cities.json")
+    existing = {}
+    if os.path.exists(manifest_path):
+        try:
+            old = json.load(open(manifest_path, encoding="utf-8"))
+            for item in old.get("cities", []):
+                existing[item["id"]] = item
+        except Exception:  # noqa: BLE001
+            pass
+
+    items = []
+    for cid, city in spec["cities"].items():
+        cdir = os.path.join(CITIES_OUT, cid)
+        gpath = os.path.join(cdir, "graph.bin")
+        mpath = os.path.join(cdir, "metro.json")
+        if not os.path.exists(gpath):
+            continue
+        with open(gpath, "rb") as f:
+            f.read(4)
+            N, M, _ = struct.unpack("<III", f.read(12))
+        metro = json.load(open(mpath, encoding="utf-8")) if os.path.exists(mpath) else {"stations": [], "patterns": []}
+        items.append({
+            "id": cid,
+            "name": city["name"],
+            "shortName": city["shortName"],
+            "center": city["center"],
+            "zoom": city.get("zoom", 11),
+            "nodes": N,
+            "edges": M,
+            "stations": len(metro["stations"]),
+            "patterns": len(metro["patterns"]),
+            "graphMB": round(os.path.getsize(gpath) / 1e6, 2),
+        })
+    manifest = {"defaultCity": spec.get("defaultCity", items[0]["id"] if items else ""), "cities": items}
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2)
+    print(f"\nUpdated web/data/cities.json ({len(items)} cities)")
+
+
+def build_city(city):
+    cid = city["id"]
+    print(f"\n=== Building {cid} ({city['name']}) ===")
+    raw_dir = os.path.join(RAW_ROOT, cid)
+    out_dir = os.path.join(CITIES_OUT, cid)
+    lon0, lat0 = city["center"]
+    project = make_converter(city.get("useGcj02", True), lon0, lat0)
+    X, Y, *_ = build_roads(city, raw_dir, out_dir, project)
+    build_metro(city, raw_dir, out_dir, X, Y, project)
+    write_city_config(city, out_dir)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--city")
+    ap.add_argument("--all", action="store_true")
+    args = ap.parse_args()
+    spec = json.load(open(SPEC_PATH, encoding="utf-8"))
+    if args.all:
+        ids = list(spec["cities"].keys())
+    elif args.city:
+        if args.city not in spec["cities"]:
+            raise SystemExit(f"未知城市: {args.city}")
+        ids = [args.city]
+    else:
+        raise SystemExit("请指定 --city <id> 或 --all")
+
+    for cid in ids:
+        build_city(spec["cities"][cid])
+    update_manifest(spec)
 
 
 if __name__ == "__main__":
-    X, Y = build_roads()
-    build_metro(X, Y)
+    main()
