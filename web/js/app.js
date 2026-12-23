@@ -148,7 +148,7 @@
   }
 
   // ------------------------------------------------------------ Worker 通信
-  const worker = new Worker("./js/worker.js");
+  const worker = new Worker("./js/worker.js?v=20261223b");
   let reqSeq = 0;
   const pending = new Map();
 
