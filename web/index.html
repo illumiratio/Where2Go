@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Where2Go · 上海多模式等时圈</title>
+  <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <div id="map"></div>
+
+  <button id="mobile-toggle" class="mobile-toggle" title="展开/收起控制面板">参数面板</button>
+
+  <aside id="sidebar" class="sidebar">
+    <header class="sidebar-header">
+      <div>
+        <h1>Where2Go <span class="badge">上海 v1</span></h1>
+        <p class="subtitle">步行 · 共享单车 · 轨道交通 · 混搭等时圈</p>
+      </div>
+      <div id="engine-status" class="status-pill status-loading">加载中</div>
+    </header>
+
+    <div class="sidebar-body">
+      <!-- 起点 -->
+      <section class="card">
+        <div class="card-title">
+          <span>出发起点</span>
+          <span class="hint">点击地图切换</span>
+        </div>
+        <div id="preset-chips" class="chips"></div>
+        <div class="coord-row">
+          <span id="origin-coord">GCJ-02: —</span>
+          <button id="btn-inspect" class="btn-small" title="开启后点击地图查看该点时间拆解 (也可随时右键点击)">探测路径</button>
+        </div>
+      </section>
+
+      <!-- 时长与模式 -->
+      <section class="card">
+        <div class="card-title">
+          <span>出行时长</span>
+          <strong id="duration-label" class="accent-val">45 分钟</strong>
+        </div>
+        <input id="duration-slider" type="range" min="5" max="90" step="5" value="45" />
+        <div class="slider-ticks">
+          <span>5</span><span>15</span><span>30</span><span>45</span><span>60</span><span>75</span><span>90分</span>
+        </div>
+        <label class="inline-check">
+          <input id="multi-ring" type="checkbox" checked />
+          <span>同时显示多层等时圈 (15 / 30 / 45 / 60…)</span>
+        </label>
+
+        <div class="card-title mt">
+          <span>交通方式</span>
+        </div>
+        <div id="mode-grid" class="mode-grid">
+          <button data-mode="smart" class="mode-btn active">智能混搭(最优)</button>
+          <button data-mode="walk" class="mode-btn">纯步行</button>
+          <button data-mode="bike" class="mode-btn">纯骑行(含找车)</button>
+          <button data-mode="walk-metro-walk" class="mode-btn">步→地铁→步</button>
+          <button data-mode="bike-metro-walk" class="mode-btn">骑→地铁→步</button>
+          <button data-mode="walk-metro-bike" class="mode-btn">步→地铁→骑</button>
+          <button data-mode="bike-metro-bike" class="mode-btn">骑→地铁→骑</button>
+        </div>
+
+        <div class="card-title mt">
+          <span>运营时段（发车间隔）</span>
+        </div>
+        <select id="period-select" class="select">
+          <option value="peak">工作日高峰 (7:00-9:30 / 17:00-19:30)</option>
+          <option value="offpeak">工作日平峰</option>
+          <option value="weekend">双休日 / 节假日</option>
+        </select>
+      </section>
+
+      <!-- 结果摘要 -->
+      <section class="card" id="stats-card">
+        <div class="card-title">
+          <span>计算摘要</span>
+          <span id="compute-time" class="hint">—</span>
+        </div>
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="stat-val" id="stat-area">—</div>
+            <div class="stat-lbl">当前圈面积</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="stat-stations">—</div>
+            <div class="stat-lbl">可达地铁站</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="stat-grid">—</div>
+            <div class="stat-lbl">栅格 / 孔洞</div>
+          </div>
+        </div>
+        <div id="mode-bar" class="mode-bar" title="路网可达节点最优出行方式占比"></div>
+        <div id="mode-legend" class="mode-legend"></div>
+      </section>
+
+      <!-- 精细参数 -->
+      <details class="card param-details" open>
+        <summary class="card-title clickable">
+          <span>算法参数校准</span>
+          <button id="btn-reset-params" type="button" class="link-btn">恢复默认</button>
+        </summary>
+
+        <div class="param-group">
+          <div class="param-group-title">过马路红绿灯（加权平均等待）</div>
+          <div class="param-row">
+            <label>标注信号灯路口 <span id="val-signalJunctionSec">20s</span></label>
+            <input type="range" data-param="signalJunctionSec" min="0" max="60" step="2" value="20" />
+          </div>
+          <div class="param-row">
+            <label>推断主干交叉口 <span id="val-signalInferredSec">12s</span></label>
+            <input type="range" data-param="signalInferredSec" min="0" max="45" step="1" value="12" />
+          </div>
+          <div class="param-row">
+            <label>路段信号斑马线 <span id="val-signalMidblockSec">10s</span></label>
+            <input type="range" data-param="signalMidblockSec" min="0" max="40" step="1" value="10" />
+          </div>
+          <div class="param-row">
+            <label>骑行等待系数 <span id="val-signalBikeFactor">0.9×</span></label>
+            <input type="range" data-param="signalBikeFactor" min="0" max="1.5" step="0.1" value="0.9" />
+          </div>
+          <p class="param-note">估算参考：周期 C≈90s、绿信比 0.45 时随机到达期望等待约 14s，叠加二次过街/右转交织按 20s 计。</p>
+        </div>
+
+        <div class="param-group">
+          <div class="param-group-title">步行与共享单车</div>
+          <div class="param-row">
+            <label>步行速度 <span id="val-walkSpeedKmh">4.5 km/h</span></label>
+            <input type="range" data-param="walkSpeedKmh" min="3.0" max="6.5" step="0.1" value="4.5" />
+          </div>
+          <div class="param-row">
+            <label>骑行速度 <span id="val-bikeSpeedKmh">13.5 km/h</span></label>
+            <input type="range" data-param="bikeSpeedKmh" min="8" max="20" step="0.5" value="13.5" />
+          </div>
+          <div class="param-row">
+            <label>找车/取车等待 <span id="val-bikePickupSec">90s (1.5分)</span></label>
+            <input type="range" data-param="bikePickupSec" min="0" max="300" step="15" value="90" />
+          </div>
+          <div class="param-row">
+            <label>地铁口停车耗时 <span id="val-bikeParkSec">20s</span></label>
+            <input type="range" data-param="bikeParkSec" min="0" max="90" step="5" value="20" />
+          </div>
+        </div>
+
+        <div class="param-group">
+          <div class="param-group-title">轨道交通</div>
+          <div class="param-row">
+            <label>进站(安检+进闸) <span id="val-metroEntrySec">180s (3.0分)</span></label>
+            <input type="range" data-param="metroEntrySec" min="0" max="420" step="15" value="180" />
+          </div>
+          <div class="param-row">
+            <label>出站(站台+出闸) <span id="val-metroExitSec">150s (2.5分)</span></label>
+            <input type="range" data-param="metroExitSec" min="0" max="420" step="15" value="150" />
+          </div>
+          <div class="param-row">
+            <label>基础换乘步行 <span id="val-metroTransferSec">210s (3.5分)</span></label>
+            <input type="range" data-param="metroTransferSec" min="60" max="480" step="15" value="210" />
+          </div>
+          <div class="param-row">
+            <label>等车系数 (×间隔) <span id="val-headwayWaitFactor">0.50</span></label>
+            <input type="range" data-param="headwayWaitFactor" min="0" max="1" step="0.05" value="0.5" />
+          </div>
+          <div class="param-row">
+            <label>最大换乘次数 <span id="val-maxTransfers">4 次</span></label>
+            <input type="range" data-param="maxTransfers" min="0" max="6" step="1" value="4" />
+          </div>
+          <label class="inline-check">
+            <input id="chk-hub-extra" type="checkbox" checked />
+            <span>叠加长通道/出站换乘站加时 (如南京西路/火车站)</span>
+          </label>
+          <label class="inline-check">
+            <input id="chk-suburban" type="checkbox" checked />
+            <span>包含市域线 (机场联络线 / 金山铁路)</span>
+          </label>
+          <label class="inline-check">
+            <input id="chk-maglev" type="checkbox" />
+            <span>包含磁浮线 (龙阳路↔浦东机场)</span>
+          </label>
+        </div>
+
+        <div class="param-group">
+          <div class="param-group-title">栅格与显示</div>
+          <div class="param-row">
+            <label>离路外扩半径 <span id="val-offRoadRadiusM">220m</span></label>
+            <input type="range" data-param="offRoadRadiusM" min="100" max="400" step="20" value="220" />
+          </div>
+          <div class="param-row">
+            <label>栅格精度</label>
+            <select id="grid-cell-select" class="select compact">
+              <option value="80">精细 80m (较慢)</option>
+              <option value="120" selected>均衡 120m (推荐)</option>
+              <option value="180">快速 180m</option>
+            </select>
+          </div>
+          <label class="inline-check">
+            <input id="chk-stations" type="checkbox" checked />
+            <span>显示可达地铁站点</span>
+          </label>
+        </div>
+
+        <button id="btn-apply" class="btn-primary mt">重新计算等时圈</button>
+      </details>
+
+      <!-- 底图与导出 -->
+      <section class="card">
+        <div class="card-title"><span>底图与导出</span></div>
+        <div class="form-row">
+          <label>底图</label>
+          <select id="basemap-select" class="select compact">
+            <option value="amap_vec" selected>高德标准 (GCJ-02)</option>
+            <option value="amap_gray">高德简洁浅色 (GCJ-02)</option>
+            <option value="tdt_vec">天地图矢量 (WGS84, 需tk)</option>
+            <option value="carto_light">Carto 浅色/OSM (WGS84)</option>
+          </select>
+        </div>
+        <div id="tdt-key-row" class="form-row hidden">
+          <label>天地图 tk</label>
+          <input id="tdt-key-input" type="text" class="text-input" placeholder="填入天地图 Key" />
+          <button id="tdt-key-save" class="btn-small">应用</button>
+        </div>
+        <div class="form-row mt">
+          <select id="export-coord" class="select compact">
+            <option value="GCJ02">GCJ-02 (高德)</option>
+            <option value="WGS84">WGS84 (QGIS/GPS)</option>
+          </select>
+          <button id="btn-export" class="btn-small primary">导出 GeoJSON</button>
+        </div>
+      </section>
+
+      <p class="footer-note">
+        右键点击地图任意位置（或开启“探测路径”）可查看该点的最优方式与逐项耗时拆解。
+        路网与站点源自 OpenStreetMap（含信号灯与地铁出入口）；发车间隔按常态值配置于 <code>metro_config.js</code>。
+      </p>
+    </div>
+  </aside>
+
+  <!-- 右下角等时圈图例 -->
+  <div id="map-legend" class="map-legend hidden"></div>
+
+  <!-- 顶部提示条 -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./vendor/leaflet/leaflet.js"></script>
+  <script src="./js/coords.js"></script>
+  <script src="./js/metro_config.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
